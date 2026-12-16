@@ -1,10 +1,23 @@
 # QA Dashboard · Product and QA pilot
 
-The pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three agents will handle product analysis, coverage analysis, and test automation.
+This pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three planned agents will handle product analysis, coverage analysis, and test automation.
 
-**Phase 2 is complete.** Daymark is a local task manager built with Next.js and PostgreSQL. Create and edit tasks, mark them complete, reopen them, filter by status, and search by title. See the [founding Stories and test evidence](FOUNDATION.md). The [original demo](old/README.md) remains archived.
+## Daymark · The test application
 
-See the [implementation plan](PLAN.md) for the Jira, OpenAI Agents SDK, Docker, and AWS milestones. Write all project documentation in English.
+**Daymark** is a shared task list built with Next.js, TypeScript, and PostgreSQL. It gives the pilot a working application to test before connecting Jira and the agents. You can run it locally without signing in or configuring external services.
+
+<p align="center">
+  <img src="docs/screenshots/daymark-desktop.png" width="77%" alt="Daymark on desktop with four open tasks, two completed tasks, category labels, and a progress bar">
+  <img src="docs/screenshots/daymark-mobile.png" width="20%" alt="Daymark on mobile with search and status filters above the same six tasks">
+</p>
+
+*Desktop and mobile views of the six sample tasks, captured with Playwright in Chromium.*
+
+Create a task with a title and category, then use the pencil icon to edit it. Select the circle beside a task to complete or reopen it. The counts and progress bar update as you work, and PostgreSQL keeps your changes across reloads.
+
+**Try a test scenario.** With the sample data loaded, select **Open** and search for `dashboard`. Complete **Review the new dashboard designs**. It should disappear from the open list. Switch to **Completed** to find it again and reopen it.
+
+**Phase 2 is complete.** See the [four founding Stories and test results](FOUNDATION.md), [local run instructions](#run-daymark), and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
 
 ## Local setup
 
