@@ -2,7 +2,7 @@
 
 Open [index.html](index.html) in a browser. Starting Next.js is not required. Each diagram HTML file is self-contained; keep this folder and its thumbnails together when sharing the complete gallery.
 
-This English edition preserves the Spanish edition’s layout, colors, topology, and technical meaning. Diagram content, gallery copy, and viewer controls are in English. The Spanish edition remains available in the parent folder.
+The filenames preserve the original links to each diagram.
 
 ## Examples
 
@@ -28,7 +28,7 @@ The dashboard contains demo data. These diagrams describe the code; they do not 
 
 ## Verification
 
-Each HTML has a deterministic delivery receipt containing specification and artifact SHA-256 hashes. Browser evidence and visual review are recorded separately in [verification.json](verification.json).
+Each HTML has a deterministic delivery receipt containing specification and artifact SHA-256 hashes. Browser evidence and visual review status are recorded separately in [verification.json](../verification.json).
 
 The automatic receipts retain `visualReview: pending` because automated checks cannot certify visual review. Screenshot inspection is recorded separately. Not every viewer interaction or export format was manually exercised.
 

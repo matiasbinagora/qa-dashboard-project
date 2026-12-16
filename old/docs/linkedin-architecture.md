@@ -1,18 +1,18 @@
-# QA Control Room: diagramas para LinkedIn
+# QA Control Room diagrams for LinkedIn
 
-Este documento contiene una secuencia de cuatro diagramas Mermaid para explicar la arquitectura sin mostrar detalles sensibles. La narrativa recomendada es: problema, flujo, agentes y extensibilidad.
+These four Mermaid diagrams explain the architecture without exposing sensitive information. Start with the business problem, then show the workflow, the agents, and how to present the results.
 
-## 1. Vision ejecutiva
+## 1. Executive overview
 
-Mensaje: una Story de Jira se transforma en evidencia de QA automatizada mediante agentes especializados.
+Specialized agents connect a Jira Story to automated QA evidence.
 
 ```mermaid
 flowchart LR
-    A[Story en Jira] --> B[Refinement Bot]
+    A[Jira Story] --> B[Refinement Bot]
     B --> C[QA Discovery Bot]
     C --> D[Test Author Bot]
     D --> E[Playwright]
-    E --> F[Evidencia de QA]
+    E --> F[QA evidence]
     F --> G[Story Done]
 
     classDef input fill:#172033,stroke:#7dd3fc,color:#f8fafc
@@ -23,19 +23,19 @@ flowchart LR
     class E,F,G proof
 ```
 
-## 2. Flujo de eventos y seguridad
+## 2. Event handling and security
 
-Mensaje: los agentes no se ejecutan de forma arbitraria; el webhook valida, deduplica y serializa cada Story.
+The webhook validates each request, filters duplicates, and serializes work per Story.
 
 ```mermaid
 flowchart LR
-    Jira[Jira] -->|POST firmado| Webhook[Next.js Webhook]
-    Webhook --> HMAC{HMAC valido?}
-    HMAC -->|No| Reject[401 rechazado]
-    HMAC -->|Si| ID{Evento nuevo?}
-    ID -->|No| Duplicate[202 duplicado ignorado]
-    ID -->|Si| Queue[Cola por issue]
-    Queue --> Router[Orquestador OpenCode]
+    Jira[Jira] -->|Signed POST| Webhook[Next.js Webhook]
+    Webhook --> HMAC{Valid HMAC?}
+    HMAC -->|No| Reject[401 rejected]
+    HMAC -->|Yes| ID{New event?}
+    ID -->|No| Duplicate[202 duplicate ignored]
+    ID -->|Yes| Queue[Per-issue queue]
+    Queue --> Router[OpenCode orchestrator]
     Router --> Refiner[Refinement]
     Router --> Discovery[Discovery]
     Router --> Author[Author]
@@ -49,29 +49,29 @@ flowchart LR
     class Refiner,Discovery,Author agent
 ```
 
-## 3. Responsabilidad por agente
+## 3. Agent responsibilities
 
-Mensaje: cada agente tiene un contrato estrecho y una identidad operativa distinta.
+Each agent has a specific responsibility and its own identity.
 
 ```mermaid
 flowchart TB
-    Story[Story SCRUM]
+    Story[SCRUM Story]
 
     Story --> R[Refinement Bot]
-    R --> R1[Lee issue y comentarios]
-    R --> R2[Mejora descripcion]
-    R --> R3[Agrega comentario de refinamiento]
+    R --> R1[Reads the issue and comments]
+    R --> R2[Improves the description]
+    R --> R3[Posts a refinement comment]
 
     Story --> Q[QA Discovery Bot]
-    Q --> Q1[Lee criterios de aceptacion]
-    Q --> Q2[Inspecciona e2e/]
-    Q --> Q3[Comenta cobertura faltante]
+    Q --> Q1[Reads acceptance criteria]
+    Q --> Q2[Inspects e2e/]
+    Q --> Q3[Reports coverage gaps]
 
     Story --> T[Test Author Bot]
-    T --> T1[Lee discovery]
-    T --> T2[Crea solo tests faltantes]
-    T --> T3[Ejecuta Playwright]
-    T --> T4[Reporta resultados]
+    T --> T1[Reads the coverage report]
+    T --> T2[Adds only missing tests]
+    T --> T3[Runs Playwright]
+    T --> T4[Reports results]
 
     classDef story fill:#0f172a,stroke:#38bdf8,color:#fff
     classDef agent fill:#312e81,stroke:#a5b4fc,color:#fff
@@ -81,30 +81,30 @@ flowchart TB
     class R1,R2,R3,Q1,Q2,Q3,T1,T2,T3,T4 action
 ```
 
-## 4. HyperFrames como capa de comunicacion
+## 4. Presenting the workflow with HyperFrames
 
-Mensaje: HyperFrames no reemplaza a los agentes de QA; permite convertir el comportamiento del sistema en una explicacion visual reproducible.
+HyperFrames turns the QA workflow into a repeatable visual explanation.
 
 ```mermaid
 flowchart LR
-    subgraph QA[Plano operativo]
+    subgraph QA[QA workflow]
         Jira[Jira]
-        Agents[Agentes QA]
+        Agents[QA agents]
         Tests[Playwright]
         Jira --> Agents --> Tests
     end
 
-    subgraph HF[Plano de comunicacion]
-        Brief[Brief tecnico]
+    subgraph HF[Presentation workflow]
+        Brief[Technical brief]
         Router[HyperFrames Router]
         Core[Core Skills]
-        Workflow[Workflow especializado]
-        Render[Composicion y render]
+        Workflow[Specialized workflow]
+        Render[Composition and rendering]
         Brief --> Router --> Core --> Workflow --> Render
     end
 
-    Agents -.->|insumos anonimizados| Brief
-    Tests -.->|evidencia resumida| Brief
+    Agents -.->|Anonymized inputs| Brief
+    Tests -.->|Evidence summary| Brief
 
     classDef qa fill:#0f766e,stroke:#99f6e4,color:#fff
     classDef hf fill:#9a3412,stroke:#fdba74,color:#fff
@@ -112,32 +112,30 @@ flowchart LR
     class Brief,Router,Core,Workflow,Render hf
 ```
 
-## Orden sugerido para el carrusel
+## Suggested carousel
 
-1. Portada: `De una Story de Jira a evidencia de QA`
-2. Diagrama 1: el resultado visible para el negocio.
-3. Diagrama 2: como se controla la seguridad y la concurrencia.
-4. Diagrama 3: por que separar agentes por responsabilidad.
-5. Diagrama 4: como HyperFrames puede convertir la arquitectura en una demo visual.
-6. Cierre: automatizar no es solo ejecutar tests; es producir evidencia confiable.
+1. Open with “From a Jira Story to QA evidence.”
+2. Show the business outcome.
+3. Explain security and concurrency controls.
+4. Explain how separate roles make each action traceable.
+5. Demonstrate how HyperFrames illustrates the architecture.
+6. Close with the value of trustworthy test evidence.
 
-## Copy sugerido
+## Suggested post
 
-Construimos un flujo donde una Story de Jira activa una cadena de agentes especializados:
+We built a workflow in which a Jira Story triggers three specialized agents.
 
-- Refinement Bot transforma contexto ambiguo en criterios accionables.
-- QA Discovery Bot identifica cobertura faltante.
-- Test Author Bot crea y ejecuta solo la automatizacion necesaria.
+- Refinement Bot turns ambiguous context into testable criteria.
+- QA Discovery Bot identifies gaps in coverage.
+- Test Author Bot writes and runs the missing tests.
 
-El resultado no es solamente un cambio de estado. Es evidencia de QA asociada a la misma Story, con controles de firma, deduplicacion, cola por issue e identidades separadas.
+Each Story has a record of the checks performed, the results, and the bot responsible. HyperFrames turns the workflow into a visual explanation that we can reproduce independently of the QA run.
 
-HyperFrames queda como una capa adicional: convierte este flujo tecnico en una explicacion visual reproducible, sin mezclar la responsabilidad de presentar con la responsabilidad de ejecutar QA.
+Clear responsibilities, verifiable events, and observable results make autonomous agents easier to trust.
 
-La idea central: los agentes autonomos son mas confiables cuando tienen limites claros, eventos verificables y resultados observables.
+## Publishing notes
 
-## Notas de publicacion
-
-- Exportar cada diagrama a formato cuadrado o vertical antes de publicarlo.
-- Mantener una paleta consistente: azul para control, violeta para agentes, verde para evidencia y naranja para HyperFrames.
-- No incluir URLs de ngrok, tokens, correos bot, IDs de Jira ni contenido real de issues.
-- Para una version visual final, renderizar los bloques Mermaid a SVG o PNG y conservar este archivo como fuente versionada.
+- Export each diagram in a square or portrait format.
+- Use blue for controls, purple for agents, green for evidence, and orange for HyperFrames.
+- Omit ngrok URLs, tokens, bot emails, Jira IDs, and actual issue content.
+- Render the Mermaid blocks as SVG or PNG and keep this file as the versioned source.

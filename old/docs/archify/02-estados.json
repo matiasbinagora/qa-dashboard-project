@@ -2,25 +2,26 @@
   "schema_version": 1,
   "diagram_type": "lifecycle",
   "meta": {
-    "title": "02 · Ciclo de una Story",
+    "title": "02 · Story Lifecycle",
     "quality_profile": "showcase",
     "viewBox": [
       1020,
       640
-    ]
+    ],
+    "locale": "en"
   },
   "lanes": [
     {
       "id": "main",
-      "label": "Estados de Jira"
+      "label": "Jira States"
     },
     {
       "id": "error",
-      "label": "Fallo del proceso Test Author"
+      "label": "Test Author Process Failure"
     },
     {
       "id": "terminal",
-      "label": "Resultado del evento fallido"
+      "label": "Failed Event Outcome"
     }
   ],
   "states": [
@@ -28,7 +29,7 @@
       "id": "todo",
       "type": "start",
       "label": "To Do",
-      "sublabel": "Refinement al crear",
+      "sublabel": "Refine on creation",
       "lane": "main",
       "col": 0,
       "step": "01"
@@ -37,7 +38,7 @@
       "id": "progress",
       "type": "active",
       "label": "In Progress",
-      "sublabel": "Activa QA Discovery",
+      "sublabel": "Runs QA Discovery",
       "lane": "main",
       "col": 1,
       "step": "02"
@@ -46,7 +47,7 @@
       "id": "automation",
       "type": "active",
       "label": "QA AUTOMATION",
-      "sublabel": "Activa Test Author",
+      "sublabel": "Runs Test Author",
       "lane": "main",
       "col": 3,
       "step": "03"
@@ -55,7 +56,7 @@
       "id": "done",
       "type": "success",
       "label": "Done",
-      "sublabel": "Transición solicitada",
+      "sublabel": "Transition requested",
       "lane": "main",
       "col": 4,
       "step": "04"
@@ -63,16 +64,16 @@
     {
       "id": "stays",
       "type": "waiting",
-      "label": "Sin transición",
-      "sublabel": "Estado conservado",
+      "label": "No Transition",
+      "sublabel": "Status preserved",
       "lane": "error",
       "col": 1
     },
     {
       "id": "logged",
       "type": "failure",
-      "label": "Error registrado",
-      "sublabel": "Sin reintento",
+      "label": "Error Logged",
+      "sublabel": "No retry",
       "lane": "terminal",
       "col": 1
     }
@@ -81,7 +82,7 @@
     {
       "from": "todo",
       "to": "progress",
-      "label": "Cambio manual",
+      "label": "Manual change",
       "labelDy": 65
     },
     {
@@ -114,18 +115,18 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "Qué activa cada agente",
+      "title": "Agent Triggers",
       "items": [
-        "Crear la Story dispara el refinamiento.",
-        "Cambiar el estado dispara Discovery o Author."
+        "Creating a Story triggers refinement.",
+        "Status changes trigger Discovery or Author."
       ]
     },
     {
       "dot": "amber",
-      "title": "Condición actual de avance",
+      "title": "Current Transition Condition",
       "items": [
-        "Se espera que OpenCode termine con código 0.",
-        "El orquestador no valida el reporte Playwright."
+        "OpenCode must finish with exit code 0.",
+        "The orchestrator does not check the Playwright report."
       ]
     }
   ]

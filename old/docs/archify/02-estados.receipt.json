@@ -3,15 +3,15 @@
   "ok": true,
   "command": "deliver",
   "type": "lifecycle",
-  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/02-estados.json",
-  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/02-estados.html",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/02-estados.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/02-estados.html",
   "specification": {
-    "sha256": "b75b2e60f34572ba9b615388af281c2167ff0b809071adc8a8ee0af57612bcd9",
-    "bytes": 2635
+    "sha256": "14a07a35b21f47d69fdf67d23b758aacaf6773263c00b7e78f34baae6d719858",
+    "bytes": 2607
   },
   "artifact": {
-    "sha256": "4a3f3b43373631ed67875624d034697c8273109088d8d0c40e70003ba3393071",
-    "bytes": 802210
+    "sha256": "4d4ddef026723d028859a99f843cd8a7b8837a07042d1c6e6df0ddadb6e64830",
+    "bytes": 802021
   },
   "validation": {
     "checksPassed": 9,

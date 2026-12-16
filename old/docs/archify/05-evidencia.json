@@ -2,28 +2,29 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "05 · Trazabilidad de la evidencia",
+    "title": "05 · Evidence Traceability",
     "quality_profile": "showcase",
     "viewBox": [
       1080,
       520
-    ]
+    ],
+    "locale": "en"
   },
   "stages": [
     {
-      "label": "Origen"
+      "label": "Source"
     },
     {
-      "label": "Refinamiento"
+      "label": "Refinement"
     },
     {
       "label": "Discovery"
     },
     {
-      "label": "Automatización"
+      "label": "Automation"
     },
     {
-      "label": "Evidencia"
+      "label": "Evidence"
     }
   ],
   "nodes": [
@@ -31,47 +32,47 @@
       "id": "story",
       "type": "external",
       "label": "Story",
-      "sublabel": "Contexto y comentarios",
+      "sublabel": "Context and comments",
       "stage": 0,
       "row": 0
     },
     {
       "id": "criteria",
       "type": "backend",
-      "label": "Criterios",
-      "sublabel": "Descripción refinada",
+      "label": "Criteria",
+      "sublabel": "Refined description",
       "stage": 1,
       "row": 0
     },
     {
       "id": "coverage",
       "type": "database",
-      "label": "Specs existentes",
-      "sublabel": "Archivos en e2e/",
+      "label": "Existing Specs",
+      "sublabel": "Files in e2e/",
       "stage": 1,
       "row": 2
     },
     {
       "id": "missing",
       "type": "messagebus",
-      "label": "Cobertura faltante",
-      "sublabel": "Comentario de Discovery",
+      "label": "Coverage Gaps",
+      "sublabel": "Discovery comment",
       "stage": 2,
       "row": 1
     },
     {
       "id": "specs",
       "type": "database",
-      "label": "Nuevos tests",
-      "sublabel": "Título con Jira key",
+      "label": "New Tests",
+      "sublabel": "Jira key in title",
       "stage": 3,
       "row": 1
     },
     {
       "id": "results",
       "type": "external",
-      "label": "Resultados en Jira",
-      "sublabel": "Reporte de ejecución",
+      "label": "Results in Jira",
+      "sublabel": "Execution report",
       "stage": 4,
       "row": 1
     }
@@ -80,22 +81,22 @@
     {
       "from": "story",
       "to": "criteria",
-      "label": "Contexto"
+      "label": "Context"
     },
     {
       "from": "criteria",
       "to": "missing",
-      "label": "Criterios"
+      "label": "Criteria"
     },
     {
       "from": "coverage",
       "to": "missing",
-      "label": "Cobertura"
+      "label": "Coverage"
     },
     {
       "from": "missing",
       "to": "specs",
-      "label": "Escenarios"
+      "label": "Scenarios"
     },
     {
       "from": "specs",
@@ -106,18 +107,18 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "Vínculo con la Story",
+      "title": "Linked to the Story",
       "items": [
-        "Cada test generado incluye su clave Jira.",
-        "Discovery compara criterios con los specs."
+        "Every generated test includes its Jira key.",
+        "Discovery compares criteria against specs."
       ]
     },
     {
       "dot": "amber",
-      "title": "Alcance de esta evidencia",
+      "title": "Evidence Scope",
       "items": [
-        "Los resultados se reportan en comentarios.",
-        "El dashboard actual contiene datos de demo."
+        "Results are reported in comments.",
+        "The current dashboard contains demo data."
       ]
     }
   ]

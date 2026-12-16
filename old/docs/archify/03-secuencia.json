@@ -2,38 +2,39 @@
   "schema_version": 1,
   "diagram_type": "sequence",
   "meta": {
-    "title": "03 · Del webhook a la ejecución",
+    "title": "03 · From Webhook to Execution",
     "quality_profile": "showcase",
     "viewBox": [
       1080,
       560
     ],
-    "column_fit": "spread"
+    "column_fit": "spread",
+    "locale": "en"
   },
   "participants": [
     {
       "id": "jira",
       "type": "external",
       "label": "Jira",
-      "sublabel": "Emite el evento"
+      "sublabel": "Emits the event"
     },
     {
       "id": "hook",
       "type": "security",
       "label": "Webhook",
-      "sublabel": "Valida HMAC"
+      "sublabel": "Validates HMAC"
     },
     {
       "id": "queue",
       "type": "messagebus",
-      "label": "Orquestador",
-      "sublabel": "Deduplica y encola"
+      "label": "Orchestrator",
+      "sublabel": "Deduplicates and queues"
     },
     {
       "id": "agent",
       "type": "backend",
       "label": "OpenCode",
-      "sublabel": "Ejecuta el agente"
+      "sublabel": "Runs the agent"
     }
   ],
   "messages": [
@@ -41,21 +42,21 @@
       "from": "jira",
       "to": "hook",
       "y": 165,
-      "label": "POST firmado",
+      "label": "Signed POST",
       "variant": "emphasis"
     },
     {
       "from": "hook",
       "to": "queue",
       "y": 212,
-      "label": "JSON + eventId válidos",
+      "label": "Valid JSON + eventId",
       "variant": "default"
     },
     {
       "from": "queue",
       "to": "hook",
       "y": 259,
-      "label": "Evento aceptado o duplicado",
+      "label": "Accepted or duplicate event",
       "variant": "return"
     },
     {
@@ -69,39 +70,39 @@
       "from": "queue",
       "to": "agent",
       "y": 365,
-      "label": "Tras tarea previa de la issue: spawn",
+      "label": "After previous issue task: spawn",
       "variant": "emphasis"
     },
     {
       "from": "agent",
       "to": "queue",
       "y": 414,
-      "label": "Código de salida del proceso",
+      "label": "Process exit code",
       "variant": "return"
     },
     {
       "from": "queue",
       "to": "jira",
       "y": 463,
-      "label": "REST: transición si corresponde",
+      "label": "REST: transition when applicable",
       "variant": "default"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Validación de entrada",
+      "title": "Input Validation",
       "items": [
-        "Firma inválida: 401. Sin identificador: 400.",
-        "JSON inválido: 400. Duplicado: accepted false."
+        "Invalid signature: 401. Missing ID: 400.",
+        "Invalid JSON: 400. Duplicate: accepted false."
       ]
     },
     {
       "dot": "amber",
-      "title": "Alcance de la cola",
+      "title": "Queue Scope",
       "items": [
-        "Solo se procesan Stories del proyecto configurado.",
-        "202 no significa que el agente ya terminó."
+        "Only Stories in the configured project are processed.",
+        "202 does not mean the agent has finished."
       ]
     }
   ]

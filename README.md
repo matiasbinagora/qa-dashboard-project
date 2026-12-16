@@ -1,14 +1,14 @@
-# QA Dashboard · Piloto de producto y QA
+# QA Dashboard · Product and QA pilot
 
-El objetivo es seguir una historia de Jira desde el refinamiento hasta las pruebas que demuestran que cumple sus criterios de aceptación. El piloto tendrá tres roles independientes para producto, análisis de cobertura y automatización.
+The pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three agents will handle product analysis, coverage analysis, and test automation.
 
-**Estado** — Fase 1 completada. La [demo histórica](old/README.md) está archivada. En la fase 2 construiremos un gestor de tareas y documentaremos sus historias fundacionales. Todavía no hay una aplicación activa ni un paquete para instalar en la raíz.
+**Phase 1 is complete.** The [original demo](old/README.md) is archived. Phase 2 will introduce a task manager and document the Stories behind its initial features. There is no application package to install or run at the repository root yet.
 
-Consultá el [plan de ejecución](PLAN.md) para ver las fases de Jira, OpenAI Agents SDK, Docker y AWS.
+See the [implementation plan](PLAN.md) for the Jira, OpenAI Agents SDK, Docker, and AWS milestones. Write all project documentation in English.
 
-## Preparar el entorno local
+## Local setup
 
-Instalá Git, [nvm](https://github.com/nvm-sh/nvm) y [direnv](https://direnv.net/). Activá el [hook de direnv para tu shell](https://direnv.net/docs/hook.html). En zsh se configura una sola vez con `eval "$(direnv hook zsh)"` en `~/.zshrc`.
+Install Git, [nvm](https://github.com/nvm-sh/nvm), and [direnv](https://direnv.net/). Enable the [direnv hook](https://direnv.net/docs/hook.html) for your shell. For zsh, add `eval "$(direnv hook zsh)"` to `~/.zshrc` once and restart the shell.
 
 ```bash
 git clone https://github.com/matiasbinagora/qa-dashboard-project.git
@@ -21,28 +21,28 @@ direnv exec . node --version
 git remote -v
 ```
 
-Al entrar al directorio, direnv selecciona Node 22 según `.nvmrc` y carga `.env` si existe. Al salir restaura el entorno anterior. La fase 1 no requiere credenciales. Mantené los secretos en `.env` local y revisá cualquier cambio en `.envrc` antes de volver a autorizarlo.
+When you enter the directory, direnv selects Node 22 from `.nvmrc` and loads `.env` if present. It restores your previous environment when you leave. Phase 1 requires no credentials. Keep secrets in your local `.env` and review changes to `.envrc` before authorizing them.
 
-Para colaborar, verificá tu identidad con `gh api user --jq .login` y el destino con `gh repo view --json nameWithOwner`. El repositorio canónico es [matiasbinagora/qa-dashboard-project](https://github.com/matiasbinagora/qa-dashboard-project).
+Check your GitHub identity with `gh api user --jq .login` and the destination with `gh repo view --json nameWithOwner`. The canonical repository is [matiasbinagora/qa-dashboard-project](https://github.com/matiasbinagora/qa-dashboard-project).
 
-## Archivo histórico
+## Historical archive
 
-El archivo reúne código, configuración de ejemplo, pruebas, agentes, presentaciones, videos y documentación. Las reglas, los mapas de agentes y skills, y la versión de Node permanecen en la raíz. Las instrucciones del README anterior se refieren a la demo histórica.
+[old/](old/) contains source code, sample configuration, tests, agents, presentations, videos, and documentation. Repository rules, agent and skill maps, and the Node version remain at the root. The archived README describes the previous demo.
 
-Los enlaces originales apuntaban a rutas absolutas de la máquina de desarrollo. En el archivo se resuelven dentro de `old/`.
+The original symlinks used absolute paths on the development machine. The archived links resolve within `old/`.
 
-| Enlace original | Destino original desde la raíz | Destino relativo archivado |
+| Original link | Original target relative to the repository root | Archived relative target |
 |---|---|---|
 | `.codex/agents` | `.agents/adapters/codex` | `../.agents/adapters/codex` |
 | `.opencode/agents` | `.agents/agents` | `../.agents/agents` |
 
-## Recuperación local
+## Local recovery
 
-El respaldo privado `.phase1-local/` está excluido de Git y Docker. Existe solo en la máquina original. No lo publiques. El archivo `.env` quedó fuera del respaldo y de `old/`.
+The private `.phase1-local/` backup exists only on the original machine. Git and Docker exclude it. Never publish it. The local `.env` is outside both the backup and `old/`.
 
-- `HEAD`, `status`, `index-list` y `untracked` identifican el estado inicial.
-- `index` y `staged/` conservan el índice original y sus contenidos. `staged.patch` y `unstaged.patch` permiten reproducir las dos capas respecto de la revisión guardada.
-- `working/` conserva los archivos de trabajo, incluidos los que aún no tenían seguimiento. `manifest.json` registra SHA-256 y permisos, o el destino en el caso de enlaces.
-- `originals/` conserva los originales retirados, incluidas dependencias y salidas regenerables.
+- `HEAD`, `status`, `index-list`, and `untracked` record the initial state.
+- `index` and `staged/` preserve the original Git index and its files. The `staged.patch` and `unstaged.patch` files capture both layers of changes relative to the saved revision.
+- `working/` holds working files, including untracked files. `manifest.json` records SHA-256 hashes and permissions or symlink targets.
+- `originals/` retains the files removed from the active tree, including dependencies and generated output.
 
-Para recuperar un archivo sin sobrescribir el árbol actual, copiá su ruta desde `working/` a un destino vacío. Para recuperar la versión preparada usá `staged/`. Por ejemplo, desde la raíz podés comparar ambas versiones con `diff .phase1-local/staged/opencode.json .phase1-local/working/opencode.json`. Los enlaces del respaldo conservan los destinos absolutos originales.
+To recover a file safely, copy its path from `working/` to an empty destination. Use `staged/` for the staged version. For example, compare the two versions from the repository root with `diff .phase1-local/staged/opencode.json .phase1-local/working/opencode.json`. Backup symlinks retain their original absolute targets.

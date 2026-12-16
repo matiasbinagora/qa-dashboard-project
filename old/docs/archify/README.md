@@ -1,41 +1,40 @@
-# QA Control Room · Galería Archify
+# QA Control Room · Archify Gallery
 
-Abrir [index.html](index.html) en un navegador. No requiere iniciar Next.js. Cada HTML de diagrama es autónomo; para compartir la galería completa, conservar esta carpeta con sus miniaturas.
+Open [index.html](index.html) in a browser. Starting Next.js is not required. Each diagram HTML file is self-contained; keep this folder and its thumbnails together when sharing the complete gallery.
 
-## Ejemplos
+The filenames preserve the original links to each diagram.
 
-- [Arquitectura técnica](technical-architecture.html) — mapa de componentes, seguridad, cola por issue, agentes, Playwright y escrituras en Jira. [Fuente JSON](technical-architecture.json), [capturas](technical-architecture.visual-check.html).
-- [01-arquitectura](01-arquitectura.html) — `architecture`. [Fuente JSON](01-arquitectura.json), [capturas](01-arquitectura.visual-check.html).
-- [02-estados](02-estados.html) — `lifecycle`. [Fuente JSON](02-estados.json), [capturas](02-estados.visual-check.html).
-- [03-secuencia](03-secuencia.html) — `sequence`. [Fuente JSON](03-secuencia.json), [capturas](03-secuencia.visual-check.html).
-- [04-responsabilidades](04-responsabilidades.html) — `workflow`. [Fuente JSON](04-responsabilidades.json), [capturas](04-responsabilidades.visual-check.html).
-- [05-evidencia](05-evidencia.html) — `dataflow`. [Fuente JSON](05-evidencia.json), [capturas](05-evidencia.visual-check.html).
-- [06-identidades](06-identidades.html) — `architecture`. [Fuente JSON](06-identidades.json), [capturas](06-identidades.visual-check.html).
+## Examples
 
-## Base del contenido
+- [Technical architecture](technical-architecture.html) — Follow a signed event through the per-issue queue, OpenCode, the agents, and Playwright. The return path shows how the bot writes to Jira. [JSON source](technical-architecture.json), [screenshots](technical-architecture.visual-check.html).
 
-- `app/api/jira/webhook/route.ts`: HMAC, identificador y respuesta HTTP.
-- `lib/jira-orchestrator.ts`: deduplicación en memoria, cola por issue, ejecución de OpenCode y transiciones.
-- `lib/jira.ts` y `scripts/jira-bot.mjs`: REST e identidades bot.
-- `AGENTS.md`, `README.md`, `opencode.json` y `e2e/`: contratos de agentes, conexión MCP y evidencia.
+- [01 · QA Control Room Architecture](01-arquitectura.html) — `architecture`. [JSON source](01-arquitectura.json), [screenshots](01-arquitectura.visual-check.html).
+- [02 · Story Lifecycle](02-estados.html) — `lifecycle`. [JSON source](02-estados.json), [screenshots](02-estados.visual-check.html).
+- [03 · From Webhook to Execution](03-secuencia.html) — `sequence`. [JSON source](03-secuencia.json), [screenshots](03-secuencia.visual-check.html).
+- [04 · Three Agent Contracts](04-responsabilidades.html) — `workflow`. [JSON source](04-responsabilidades.json), [screenshots](04-responsabilidades.visual-check.html).
+- [05 · Evidence Traceability](05-evidencia.html) — `dataflow`. [JSON source](05-evidencia.json), [screenshots](05-evidencia.visual-check.html).
+- [06 · Context and Write Identities](06-identidades.html) — `architecture`. [JSON source](06-identidades.json), [screenshots](06-identidades.visual-check.html).
 
-El diagrama de arquitectura técnica es la vista recomendada para documentación interna: sigue el evento desde Jira hasta el webhook firmado, la cola por issue, OpenCode, los agentes, Playwright y la escritura autenticada de vuelta en Jira. El retorno de Jira REST se dibuja por el perímetro para mantener separado el camino de entrada y el camino de evidencia.
+## Source Evidence
 
-El ciclo muestra estados Jira en el primer carril y consecuencias de un fallo del proceso Test Author en los carriles inferiores; estas consecuencias no son estados adicionales del board. La ruta de error es ilustrativa de esa etapa. El orquestador también registra otros errores. El avance automático exige que el proceso OpenCode termine con código 0; no existe una comprobación directa del reporte de Playwright.
+- `app/api/jira/webhook/route.ts`: HMAC, event identifier, and HTTP response.
+- `lib/jira-orchestrator.ts`: in-memory deduplication, per-issue queue, OpenCode execution, and transitions.
+- `lib/jira.ts` and `scripts/jira-bot.mjs`: REST and bot identities.
+- `AGENTS.md`, `README.md`, `opencode.json`, and `e2e/`: agent contracts, MCP connection, and test evidence.
 
-La secuencia representa una ejecución aceptada que espera la tarea anterior de su issue. Un duplicado devuelve `accepted: false` y no inicia otra ejecución; los eventos fuera del alcance tampoco se ejecutan. La respuesta 202 y el inicio del proceso son asíncronos, sin garantía de orden observable en la red.
+The lifecycle diagram shows Jira states in its first lane and consequences of a Test Author process failure in the lower lanes. Those consequences are not additional board states. The failure path illustrates that stage; the orchestrator also logs other errors. Automatic advancement requires OpenCode to finish with exit code 0; there is no direct check of the Playwright report.
 
-Los datos del dashboard son de demostración. Estos diagramas describen el código; no certifican una ejecución de Jira ni resultados de tests.
+The sequence illustrates an accepted execution waiting for the previous task for the same issue. A duplicate returns `accepted: false` without starting another execution. Out-of-scope events do not execute either. The 202 response and process startup are asynchronous, with no guaranteed observable network ordering.
 
-## Verificación
+The dashboard contains demo data. These diagrams describe the code; they do not certify a Jira execution or test outcomes.
 
-Los seis artefactos pasaron 9/9 comprobaciones showcase, con 0 errores y 0 advertencias. Chrome verificó ausencia de desbordes en 1440×900, 1600×1000, 1920×1080 y 2048×1320. Se capturaron ambos temas en los tamaños extremos. Se inspeccionaron visualmente las capturas dark a 1440×900 y light a 2048×1320.
+## Verification
 
-Los recibos automáticos conservan `visualReview: pending` porque no acreditan revisión humana. La revisión visual separada está registrada en [verification.json](verification.json), junto con los SHA-256 que vinculan cada especificación y HTML. No se probaron manualmente todas las interacciones o formatos de exportación del visor.
+Each of the six numbered diagrams has a deterministic delivery receipt containing specification and artifact SHA-256 hashes. Browser evidence and visual review status are recorded separately in [verification.json](verification.json).
 
-Los textos están en español. La interfaz fija y el atributo `lang` del visor generado quedan en inglés por las opciones de idioma de Archify.
+The automatic receipts retain `visualReview: pending` because automated checks cannot certify visual review. Screenshot inspection is recorded separately. Not every viewer interaction or export format was manually exercised.
 
-## Regeneración de un ejemplo
+## Regenerating an Example
 
 ```sh
 nvm use
@@ -44,4 +43,4 @@ node ~/.agents/skills/archify/bin/archify.mjs deliver architecture docs/archify/
 node ~/.agents/skills/archify/bin/archify.mjs visual-check docs/archify/01-arquitectura.html --json
 ```
 
-Cualquier modificación requiere regenerar sus recibos y revisar de nuevo las capturas.
+Any modification requires fresh receipts and screenshot review.

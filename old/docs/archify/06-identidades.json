@@ -2,15 +2,16 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "06 · Contexto e identidades de escritura",
-    "quality_profile": "showcase"
+    "title": "06 · Context and Write Identities",
+    "quality_profile": "showcase",
+    "locale": "en"
   },
   "components": [
     {
       "id": "agents",
       "type": "backend",
-      "label": "Agentes OpenCode",
-      "sublabel": "Contexto y acciones por rol",
+      "label": "OpenCode Agents",
+      "sublabel": "Context and actions per role",
       "pos": [
         460,
         60
@@ -24,7 +25,7 @@
       "id": "mcp",
       "type": "cloud",
       "label": "Docker MCP",
-      "sublabel": "Perfil default",
+      "sublabel": "default profile",
       "pos": [
         80,
         285
@@ -38,7 +39,7 @@
       "id": "bot",
       "type": "security",
       "label": "jira-bot.mjs",
-      "sublabel": "Identidad asignada al agente",
+      "sublabel": "Assigned agent identity",
       "pos": [
         840,
         285
@@ -51,8 +52,8 @@
     {
       "id": "read",
       "type": "external",
-      "label": "Contexto Jira",
-      "sublabel": "Cuenta MCP interactiva",
+      "label": "Jira Context",
+      "sublabel": "Interactive MCP account",
       "pos": [
         80,
         535
@@ -65,8 +66,8 @@
     {
       "id": "write",
       "type": "external",
-      "label": "Escrituras Jira",
-      "sublabel": "Tres identidades bot",
+      "label": "Jira Writes",
+      "sublabel": "Three bot identities",
       "pos": [
         840,
         535
@@ -81,12 +82,12 @@
     {
       "from": "agents",
       "to": "mcp",
-      "label": "Lecturas MCP"
+      "label": "MCP reads"
     },
     {
       "from": "mcp",
       "to": "read",
-      "label": "Consulta de issues",
+      "label": "Issue queries",
       "labelDy": 70
     },
     {
@@ -97,25 +98,25 @@
     {
       "from": "bot",
       "to": "write",
-      "label": "REST autenticado",
+      "label": "Authenticated REST",
       "labelDy": 70
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Contexto interactivo",
+      "title": "Interactive Context",
       "items": [
-        "MCP usa el perfil default de Docker.",
-        "El cloud ID de Jira identifica el sitio."
+        "MCP uses the Docker default profile.",
+        "The Jira cloud ID identifies the site."
       ]
     },
     {
       "dot": "violet",
-      "title": "Escrituras automatizadas",
+      "title": "Automated Writes",
       "items": [
-        "Cada rol utiliza sus credenciales dedicadas.",
-        "lib/jira.ts también realiza transiciones REST."
+        "Each role uses its dedicated credentials.",
+        "lib/jira.ts also performs REST transitions."
       ]
     }
   ]

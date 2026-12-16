@@ -3,15 +3,15 @@
   "ok": true,
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/06-identidades.json",
-  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/06-identidades.html",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/06-identidades.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/06-identidades.html",
   "specification": {
-    "sha256": "2a5108c88859314a6b2322fcc7570de5190d1d2147699fe0333d1f923b46e236",
-    "bytes": 2196
+    "sha256": "63d4bd0728c922a3b82e8c4c7536a8cb846c71cf4c49e9505a92aacd8e8b9606",
+    "bytes": 2177
   },
   "artifact": {
-    "sha256": "cb79770a556becbae8ab5de20ef97163476e48666d60cfe62d670467c0532d00",
-    "bytes": 799364
+    "sha256": "21ac3aba3e1b98d4a0d29b056fc224f3476b0d3576cf7c67b0de8e2fa0af3bb7",
+    "bytes": 799289
   },
   "validation": {
     "checksPassed": 9,

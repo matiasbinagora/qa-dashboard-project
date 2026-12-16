@@ -3,15 +3,15 @@
   "ok": true,
   "command": "deliver",
   "type": "workflow",
-  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/04-responsabilidades.json",
-  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/04-responsabilidades.html",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/04-responsabilidades.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/04-responsabilidades.html",
   "specification": {
-    "sha256": "6b36c1d11c2307002311c9bd811f19e5ea53edd81c296aeb08a7a6ef0cb03b1c",
-    "bytes": 2847
+    "sha256": "0ceec72cd80f152325bc2ad32ae383abb85d9880ba50e7317f5009ee76994c41",
+    "bytes": 2833
   },
   "artifact": {
-    "sha256": "8b76c5c6762e01ac190c727792cb478cacbde25b207de98fe29c71b941d9ff8a",
-    "bytes": 803079
+    "sha256": "0f8207d1ba0ff7c1dc0bc2f3ee3b7b38c6e7a27b2765b8d044826de0cf55108a",
+    "bytes": 802924
   },
   "validation": {
     "checksPassed": 9,

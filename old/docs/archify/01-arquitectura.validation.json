@@ -3,7 +3,7 @@
   "ok": true,
   "command": "validate",
   "type": "architecture",
-  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/01-arquitectura.json",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/01-arquitectura.json",
   "checks": [
     {
       "name": "single_svg",
@@ -66,7 +66,7 @@
       "ambiguousCorridors": 0,
       "containerBorderRuns": 0,
       "labelRouteClearanceIssues": 0,
-      "minLabelRouteClearance": 107.7,
+      "minLabelRouteClearance": 111.6,
       "desktopReadabilityIssues": 0,
       "minProjectedNodeTextPx": null,
       "maxBends": 0,

@@ -2,15 +2,16 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "01 · Arquitectura de QA Control Room",
-    "quality_profile": "showcase"
+    "title": "01 · QA Control Room Architecture",
+    "quality_profile": "showcase",
+    "locale": "en"
   },
   "components": [
     {
       "id": "jira",
       "type": "external",
       "label": "Jira",
-      "sublabel": "Stories de SCRUM",
+      "sublabel": "SCRUM Stories",
       "pos": [
         70,
         80
@@ -24,7 +25,7 @@
       "id": "tunnel",
       "type": "cloud",
       "label": "ngrok",
-      "sublabel": "Túnel de la demo local",
+      "sublabel": "Local demo tunnel",
       "pos": [
         460,
         80
@@ -37,7 +38,7 @@
     {
       "id": "hook",
       "type": "backend",
-      "label": "Webhook Next.js",
+      "label": "Next.js Webhook",
       "sublabel": "POST /api/jira/webhook",
       "pos": [
         850,
@@ -51,8 +52,8 @@
     {
       "id": "router",
       "type": "backend",
-      "label": "Orquestador",
-      "sublabel": "Deduplica y encola por issue",
+      "label": "Orchestrator",
+      "sublabel": "Deduplicates and queues per issue",
       "pos": [
         850,
         310
@@ -66,7 +67,7 @@
       "id": "runner",
       "type": "backend",
       "label": "OpenCode",
-      "sublabel": "Ejecuta el agente asignado",
+      "sublabel": "Runs the assigned agent",
       "pos": [
         460,
         310
@@ -79,8 +80,8 @@
     {
       "id": "agents",
       "type": "backend",
-      "label": "Agentes QA",
-      "sublabel": "Refinar · descubrir · escribir",
+      "label": "QA Agents",
+      "sublabel": "Refine · discover · author",
       "pos": [
         70,
         310
@@ -94,7 +95,7 @@
       "id": "tests",
       "type": "backend",
       "label": "Playwright",
-      "sublabel": "Specs en e2e/",
+      "sublabel": "Specs in e2e/",
       "pos": [
         70,
         540
@@ -109,17 +110,17 @@
     {
       "from": "jira",
       "to": "tunnel",
-      "label": "POST firmado"
+      "label": "Signed POST"
     },
     {
       "from": "tunnel",
       "to": "hook",
-      "label": "HTTP local"
+      "label": "Local HTTP"
     },
     {
       "from": "hook",
       "to": "router",
-      "label": "Evento válido",
+      "label": "Valid event",
       "labelDy": 70
     },
     {
@@ -135,25 +136,25 @@
     {
       "from": "agents",
       "to": "tests",
-      "label": "Test Author ejecuta",
+      "label": "Test Author runs",
       "labelDy": 70
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Procesamiento local",
+      "title": "Local Processing",
       "items": [
-        "Node.js inicia OpenCode como proceso hijo.",
-        "La cola y los identificadores viven en memoria."
+        "Node.js starts OpenCode as a child process.",
+        "The queue and event IDs live in memory."
       ]
     },
     {
       "dot": "violet",
-      "title": "Vuelta a Jira",
+      "title": "Back to Jira",
       "items": [
-        "Los bots escriben comentarios mediante REST.",
-        "El orquestador solicita las transiciones."
+        "Bots write comments through REST.",
+        "The orchestrator requests transitions."
       ]
     }
   ]

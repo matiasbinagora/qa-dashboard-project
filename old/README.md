@@ -1,187 +1,93 @@
 # QA Control Room
 
-Demo de tres agentes que convierten el flujo de un Story de Jira en evidencia de QA automatizada.
+This archived demo uses three agents to turn a Jira Story into automated QA evidence. The [current pilot](../README.md) is a separate project phase. Run the commands below from `old/` using an isolated test environment. Check the machine-specific paths in `opencode.json` and the agent adapters before starting.
 
-## Flujo
+## Workflow
 
-`Story creada` -> **Refinement Bot** mejora la descripción -> `In Progress` -> **QA Discovery Bot** detecta cobertura faltante -> `QA AUTOMATION` -> **Test Author Bot** crea y ejecuta Playwright -> `Done` cuando los tests pasan.
+1. When someone creates a Story, **Refinement Bot** improves its description and comments on the changes.
+2. When the Story enters `In Progress`, **QA Discovery Bot** checks `e2e/` and identifies missing tests. The orchestrator then attempts to move the Story to `QA AUTOMATION`.
+3. **Test Author Bot** creates the missing Playwright tests, runs them, and reports the results. The orchestrator then attempts to move the Story to `Done`.
 
-## Requisitos
+**Known limitation** — The legacy orchestrator checks the OpenCode exit code. It can close a Story even if Playwright reports failures. Check the actual report. The dashboard displays sample data.
 
-- macOS, Docker Desktop 4.62+ y MCP Toolkit habilitado
-- nvm
-- Node 22
-- Una cuenta Jira con acceso al proyecto `SCRUM`
-- ngrok para la demo local
-- OpenCode instalado y autenticado con un proveedor de modelos
+## Requirements and installation
 
-## Instalación
+The original setup used macOS, Docker Desktop 4.62+ with MCP Toolkit, nvm, Node 22, Jira access to `SCRUM`, ngrok, and OpenCode authenticated with a model provider.
 
 ```bash
 nvm use
 npm install
 npx playwright install chromium
-cp .env.example .env
 ```
 
-Editá `.env` con tus credenciales. Nunca commitees `.env`.
+On first use, run `cp .env.example .env`. Set the Jira URL, webhook secret, and three bot identities. Never display or commit `.env`. Restart Next.js after changing it.
 
-## MCP Jira en Docker Desktop
+## Jira MCP in Docker Desktop
 
-El MCP de Atlassian ya está agregado al perfil **Default Profile** de Docker Desktop y la captura muestra `AUTHENTICATED`.
+1. Open **MCP Toolkit → Profiles → Default Profile**. Its reference must be `default`.
+2. Under **Servers**, locate Atlassian in `docker-mcp-catalog`. Verify the Jira URL (for example, `https://your-site.atlassian.net`), your primary Atlassian email, and the API token in Docker Desktop. Confirm the server shows **Authenticated**.
+3. The original profile included `jira_get_issue`, `jira_search`, `jira_get_project_issues`, `jira_get_transitions`, `jira_add_comment`, `jira_update_issue`, and `jira_transition_issue`. Keep `jira_delete_issue` disabled. Use MCP for interactive context and dedicated bots for automated writes.
+4. Run `docker mcp profile show default`. OpenCode starts `docker mcp gateway run --profile default` over standard input and output using `opencode.json`. Avoid starting a second gateway. Restart OpenCode after configuration changes.
 
-1. Abrí Docker Desktop y entrá a **MCP Toolkit**.
-2. Seleccioná **Profiles** y abrí **Default Profile**. Su referencia debe ser `default`.
-3. En **Servers**, confirmá `Atlassian` bajo `docker-mcp-catalog`.
-4. Abrí la configuración de Atlassian y verificá:
-   - Jira URL: `https://your-site.atlassian.net`
-   - Jira username: tu correo Atlassian principal
-   - Jira API token: el token que vas a proporcionar en Docker Desktop
-5. En **Tools**, habilitá las herramientas Jira necesarias: `jira_get_issue`, `jira_search`, `jira_get_project_issues`, `jira_get_transitions`, `jira_add_comment`, `jira_update_issue` y `jira_transition_issue`.
-6. Dejamos deshabilitada `jira_delete_issue` para esta demo.
-7. Desde este repositorio, comprobá el perfil:
+See [Jira MCP setup](docs/jira-mcp.md) for troubleshooting.
 
-```bash
-docker mcp profile show default
-```
+## Bot identities
 
-8. OpenCode se conecta con `opencode.json` usando:
+Create three Atlassian accounts using separate email aliases that reach your inbox. Invite them to `SCRUM` and create an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) for each. Store their credentials in the corresponding `.env` entries.
 
-```bash
-docker mcp gateway run --profile default
-```
+| Example alias | Jira display name |
+|---|---|
+| `user+refinement@example.com` | Refinement Bot |
+| `user+qa@example.com` | QA Discovery Bot |
+| `user+tests@example.com` | Test Author Bot |
 
-No ejecutes ese comando en otra terminal para la conexión normal: OpenCode lo inicia por `stdio`. Reiniciá OpenCode después de cambiar `opencode.json` y comprobá:
+## Run the local demo
+
+### 1. Check the agents
+
+Start Docker Desktop and verify the `default` profile. Run these checks before recording.
 
 ```bash
 opencode mcp list
+opencode agent list
 ```
 
-El MCP se usa para contexto interactivo como tu cuenta principal. Las automatizaciones usan tres tokens separados para que Jira muestre autores diferentes.
+Expect `docker-default` to be connected and `local-story-refiner`, `local-qa-test-discovery`, and `local-test-author` to be available in `all` mode.
 
-## Tres identidades de bot
+### 2. Set the webhook secret
 
-Creá las cuentas Atlassian con aliases que lleguen a tu inbox:
+Generate one secret with `openssl rand -hex 32` or use the value generated by Jira. Set the same value in `JIRA_WEBHOOK_SECRET` and the webhook’s **Secret** field.
 
-- `matias+refinement@...` -> `Refinement Bot`
-- `matias+qa@...` -> `QA Discovery Bot`
-- `matias+tests@...` -> `Test Author Bot`
+### 3. Authenticate ngrok
 
-Invitalas al proyecto `SCRUM` y generá un token API por cuenta en `https://id.atlassian.com/manage-profile/security/api-tokens`. Colocá los valores en `.env`.
-
-## Webhook con ngrok
-
-1. Instalá ngrok y autenticá tu cuenta:
+Get your [ngrok token](https://dashboard.ngrok.com/get-started/your-authtoken) and configure it once per machine.
 
 ```bash
 brew install ngrok
-ngrok config add-authtoken '<TU_NGROK_TOKEN>'
-```
-
-2. Levantá la app:
-
-```bash
-nvm use
-npm run dev
-```
-
-3. En otra terminal, exponé el puerto:
-
-```bash
-ngrok http 3000
-```
-
-4. Copiá la URL `https://...ngrok-free.app` en `NGROK_PUBLIC_URL`.
-5. En Jira: **Settings -> System -> Webhooks -> Create webhook**.
-6. Usá como URL `https://<dominio-ngrok>/api/jira/webhook`.
-7. Elegí eventos `Issue created` e `Issue updated`, filtrá por `project = SCRUM` y configurá el mismo secreto que `JIRA_WEBHOOK_SECRET`.
-8. Guardá el webhook y usá **Test** si Jira lo ofrece.
-
-El endpoint responde `202`, valida la firma HMAC y procesa cada issue en una cola serializada. Los reintentos se descartan por el identificador de webhook.
-
-## Repetir la demo desde cero
-
-Esta es la secuencia recomendada para una futura grabación. La demo es local: Next.js corre en tu equipo y ngrok publica temporalmente el endpoint del webhook.
-
-### 1. Preparar el entorno
-
-Abrí Docker Desktop y verificá que el perfil MCP `default` esté disponible. Después iniciá una terminal en la raíz del proyecto:
-
-```bash
-cd /Users/matiasbinagora/Projects/qa-dashboard-project
-nvm use
-npm install
-npx playwright install chromium
-```
-
-Si es la primera ejecución, creá el archivo de entorno:
-
-```bash
-cp .env.example .env
-```
-
-Completá `.env` con la URL de Jira, el secreto del webhook y las tres identidades bot. No muestres ni commitees `.env`.
-
-### 2. Configurar el secreto del webhook
-
-Generá un único secreto:
-
-```bash
-openssl rand -hex 32
-```
-
-Usá exactamente el mismo valor en estos dos lugares:
-
-- `.env`: `JIRA_WEBHOOK_SECRET`
-- Jira: campo **Secret** del webhook
-
-Si generás el secreto desde el botón de Jira, copiá ese valor en `.env`. No generes un valor diferente para cada lugar. Reiniciá Next.js después de modificar `.env`.
-
-### 3. Autenticar ngrok
-
-La autenticación se configura una sola vez por equipo:
-
-```bash
-brew install ngrok
-ngrok config add-authtoken '<TU_NGROK_TOKEN>'
+ngrok config add-authtoken '<YOUR_NGROK_TOKEN>'
 ngrok config check
 ```
 
-El token se obtiene desde `https://dashboard.ngrok.com/get-started/your-authtoken`. Si aparece `ERR_NGROK_4018`, falta ejecutar `ngrok config add-authtoken`.
+### 4. Start the platform
 
-### 4. Iniciar la plataforma
+Run `nvm use` and `npm run dev` in one terminal. Open `http://localhost:3000`. In a second terminal, run `ngrok http 3000` and keep it open. Record the HTTPS forwarding URL in `NGROK_PUBLIC_URL` for reference.
 
-En la primera terminal:
+### 5. Configure Jira
 
-```bash
-nvm use
-npm run dev
-```
+Open **Settings → System → Webhooks → Create webhook**.
 
-La plataforma queda disponible en `http://localhost:3000`.
+| Field | Value |
+|---|---|
+| URL | `https://<ngrok-domain>/api/jira/webhook` |
+| Events | Issue created and Issue updated |
+| Filter | `project = SCRUM AND issuetype = Story` |
+| Secret | The exact value of `JIRA_WEBHOOK_SECRET` |
 
-En la segunda terminal:
+Save the webhook and use **Test** if available. Look for HTTP 202 in Next.js. The receiver validates the HMAC signature, deduplicates retries by webhook identifier, and queues work per issue. HTTP 202 alone does not confirm that the agent finished.
 
-```bash
-ngrok http 3000
-```
+### 6. Record the workflow
 
-Conservá abierta esta terminal. Copiá la URL `Forwarding`, por ejemplo `https://abc123.ngrok-free.app`, y actualizá `NGROK_PUBLIC_URL` en `.env` si querés conservarla como referencia.
-
-### 5. Configurar el webhook de Jira
-
-En Jira abrí **Settings -> System -> Webhooks -> Create webhook** y configurá:
-
-- URL: `https://<dominio-ngrok>/api/jira/webhook`
-- Eventos: `Issue created` e `Issue updated`
-- Filtro: `project = SCRUM`
-- Secret: el mismo valor de `JIRA_WEBHOOK_SECRET`
-
-Guardá el webhook. Si Jira ofrece **Test**, usalo y confirmá que Next.js registre una respuesta `202`.
-
-### 6. Ejecutar el flujo de agentes
-
-Creá una Story nueva en el proyecto `SCRUM`, con estado inicial `To Do`. Para una demo fácil de entender:
+Create a new Story in `To Do`. Add the business comment immediately after creation because Jira sends these actions separately.
 
 ```text
 Summary: Log in to an account
@@ -189,69 +95,11 @@ Description: Users should be able to log in to their account securely.
 Comment: Users must be able to submit their email and password, receive a clear error for invalid credentials, and access the dashboard after a successful login.
 ```
 
-Esperá el comentario del `Refinement Bot` antes de cambiar el estado. Luego seguí esta secuencia:
+Wait for Refinement Bot to comment. Show its revised context, user story, and acceptance criteria. Move the Story to `In Progress` and show the coverage analysis. At `QA AUTOMATION`, show the generated spec, Playwright results, and comment author. Check the final status against the report.
 
-```text
-To Do -> In Progress -> QA AUTOMATION -> Done
-```
+Description, comment, and sprint updates may produce multiple events. Let the webhook start the agents with their assigned identities. Tests from previous runs remain in `e2e/`. Every new test title must include its own Jira key.
 
-El resultado esperado es:
-
-1. Al crear la Story, `Refinement Bot` mejora la descripción y agrega un comentario.
-2. Al moverla a `In Progress`, `QA Discovery Bot` inspecciona `e2e/`, comenta la cobertura y propone tests faltantes.
-3. Al llegar a `QA AUTOMATION`, `Test Author Bot` crea los tests, ejecuta Playwright y comenta los resultados.
-4. El orquestador intenta mover la Story a `Done` después de Test Author.
-
-Crear la Story y agregar el comentario son acciones separadas en Jira. Agregá el comentario inmediatamente después de crearla y esperá al bot antes de moverla de estado. Los cambios de descripción, comentarios y sprint pueden generar varios webhooks; eso es normal.
-
-No ejecutes manualmente los agentes durante la demo. El webhook los inicia con la identidad bot correspondiente. Los tests generados por ejecuciones anteriores permanecen en `e2e/`; una nueva Story debe generar títulos que incluyan su propio Jira key.
-
-### 7. Validar antes de grabar
-
-En OpenCode verificá el MCP:
-
-```bash
-opencode mcp list
-opencode agent list
-```
-
-Deberías ver `docker-default connected` y estos agentes:
-
-```text
-local-story-refiner (all)
-local-qa-test-discovery (all)
-local-test-author (all)
-```
-
-En la terminal de Next.js, cada webhook aceptado debe mostrar `202`. En Jira, verificá los comentarios de `Refinement Bot`, `QA Discovery Bot` y `Test Author Bot`.
-
-### 8. Hosting permanente
-
-Para una demo local no hace falta un hosting permanente. Si necesitás ejecutar la plataforma en modo producción en una máquina o servidor:
-
-```bash
-nvm use
-npm ci
-npx playwright install chromium
-npm run build
-npm run start
-```
-
-El servidor escucha en el puerto `3000` salvo que se configure otro puerto. En producción, usá una URL HTTPS estable en el webhook de Jira en lugar de una URL temporal de ngrok. Conservá `.env` como secreto del entorno del servidor y reiniciá la aplicación después de cambiarlo.
-
-Este proyecto no es un despliegue serverless autónomo: el webhook inicia procesos `opencode` y necesita Node.js, OpenCode autenticado y acceso al MCP de Docker. Por eso, para hosting permanente usá una máquina o servicio con proceso persistente y Docker Desktop/MCP disponible. Un hosting serverless como Vercel no soporta este flujo tal como está implementado sin separar el worker de agentes en otro servicio persistente.
-
-## Troubleshooting de la demo
-
-- `ERR_NGROK_4018`: autenticá ngrok con `ngrok config add-authtoken '<TU_NGROK_TOKEN>'`.
-- `401 Invalid webhook signature`: el Secret de Jira y `JIRA_WEBHOOK_SECRET` no son idénticos.
-- `400 Missing webhook identifier`: el webhook no está enviando el header `X-Atlassian-Webhook-Identifier`.
-- `202` sin actividad del agente: revisá que `npm run dev` siga ejecutándose y que el webhook apunte al dominio ngrok actual.
-- Permiso rechazado para leer `.env`: no ejecutes el agente manualmente; reiniciá la demo mediante el webhook. Los agentes están instruidos para no leer `.env` directamente.
-- `cloud id ... isn't explicitly granted`: los agentes deben usar el cloud ID `55630bf8-9fbf-4bab-bf46-7df60196d267`, no `site.atlassian.net`.
-- El agente se detiene después de leer Jira: verificá que el webhook esté iniciado con Node 22 y que las variables de `.env` estén disponibles para `npm run dev`.
-
-## Validación local
+## Local validation
 
 ```bash
 nvm use
@@ -261,33 +109,42 @@ npm run build
 npm run test:e2e
 ```
 
-## Guion de demo
+## Persistent hosting
 
-1. Crear una issue de tipo `Story` en `To Do` con una descripción breve y un comentario de negocio.
-2. Mostrar cómo Refinement Bot completa contexto, historia y criterios de aceptación.
-3. Mover la Story a `In Progress`.
-4. Mostrar el comentario de QA Discovery Bot con cobertura y casos faltantes.
-5. Moverla a `QA AUTOMATION`.
-6. Mostrar el spec generado por Test Author Bot, el resultado de Playwright y el autor del comentario.
+For a persistent installation, use a stable HTTPS webhook URL, keep environment secrets on the server, and restart after changes.
 
-## Estructura
+```bash
+nvm use
+npm ci
+npx playwright install chromium
+npm run build
+npm run start
+```
 
-- `app/page.tsx`: control room visual de la demo.
-- `app/api/jira/webhook/route.ts`: receptor seguro del webhook.
-- `lib/jira.ts`: cliente Jira REST con identidad por bot.
-- `lib/jira-orchestrator.ts`: deduplicación, cola y disparadores.
-- `.opencode/agents/`: prompts de los tres agentes.
-- `e2e/`: evidencia Playwright.
-- `docs/jira-mcp.md`: guía completa de Docker MCP y troubleshooting.
+The default port is 3000. The legacy webhook starts OpenCode subprocesses and requires Node.js, authenticated OpenCode, and Docker MCP access. A serverless deployment would need a separate persistent worker.
 
-## Skills instaladas
+## Troubleshooting
 
-Las skills se instalaron localmente en `/Users/matiasbinagora/.agents/skills/` y quedaron registradas en `skills-lock.json`:
+| Symptom | Check |
+|---|---|
+| `ERR_NGROK_4018` | Authenticate ngrok with your token. |
+| `401 Invalid webhook signature` | Compare the Jira secret with `JIRA_WEBHOOK_SECRET`. |
+| `400 Missing webhook identifier` | Check for `X-Atlassian-Webhook-Identifier`. |
+| HTTP 202 without agent activity | Verify that Next.js is running, the forwarding URL is current, and the event is eligible. |
+| Permission denied reading `.env` | Start the flow through the webhook. Agents must never read the file directly. |
+| Cloud ID access error | Use `55630bf8-9fbf-4bab-bf46-7df60196d267` instead of the site hostname. |
+| Agent stops after reading Jira | Verify Node 22 and the environment available to `npm run dev`. |
 
-- `tdd`: diseño de tests orientados a comportamiento.
-- `to-tickets`: refinamiento y división de historias.
-- `triage`: análisis y priorización de problemas QA.
-- `playwright-dev`: autoría Playwright.
-- `playwright-test-results`: lectura de resultados y diagnósticos Playwright.
+## Project layout
 
-La búsqueda de `qa` en skills.sh resultó obsoleta: el repositorio actual de Matt Pocock ya no publica una skill con ese nombre; `triage` es la alternativa instalada.
+- `app/page.tsx` renders the demo dashboard.
+- `app/api/jira/webhook/route.ts` receives signed webhooks.
+- `lib/jira.ts` provides the Jira REST client for each bot.
+- `lib/jira-orchestrator.ts` handles deduplication, queues, and triggers.
+- `.opencode/agents/` links to the three agent prompts.
+- `e2e/` contains Playwright tests.
+- The [architecture gallery](docs/archify/README.md) and [Mermaid diagrams](docs/linkedin-architecture.md) illustrate the flow.
+
+## Skills
+
+The original setup recorded globally installed skills in `skills-lock.json`. Under `~/.agents/skills/`, `tdd` covers behavior-driven tests, `to-tickets` covers Story refinement and splitting, `triage` covers QA prioritization, `playwright-dev` covers test authoring, and `playwright-test-results` covers diagnostics. The original setup used `triage` because the older `qa` skill was unavailable.

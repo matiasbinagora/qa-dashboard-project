@@ -1,110 +1,110 @@
-# Piloto de producto y QA con Jira, OpenAI y AWS
+# Product and QA pilot with Jira, OpenAI, and AWS
 
-Estado al 16 de diciembre de 2026 — Fase 1 completada. La fase 2 queda pendiente.
+**December 16, 2026** — Phase 1 is complete. Phase 2 is pending.
 
-El piloto debe demostrar que una Story nueva se puede refinar, desarrollar y verificar con evidencia reproducible, incluso con la Mac apagada. El desarrollo de la funcionalidad queda a cargo de una persona. Los tres agentes intervienen en producto y QA.
+The pilot should demonstrate that a team can refine, implement, and verify a new Story with reproducible evidence even when the developer’s Mac is offline. A person implements the feature. Three agents handle product analysis and QA.
 
-## 1. Preservar la versión anterior en `old/`
+## 1. Preserve the previous version in `old/`
 
-Se verificaron 591 entradas del índice, 603 del respaldo y 258 del archivo. Se restauraron cinco archivos de muestra. Ver [recuperación local](README.md#recuperación-local).
+We verified 591 Git index entries, 603 backup entries, and 258 archive entries before publication. We restored five sample files. See [local recovery](README.md#local-recovery).
 
-- [x] Ejecutar `nvm use`, inventariar HEAD, índice, cambios locales, archivos sin seguimiento, ignorados y enlaces. Al planificar había 590 entradas de estado y ningún remoto configurado.
-- [x] Guardar una copia local recuperable de los cambios preparados y sin preparar. Archivar en `old/` la aplicación, agentes anteriores, configuración de ejemplo, pruebas, documentación y material de la demo. Documentar los destinos de enlaces absolutos sin copiar directorios globales.
-- [x] Mantener activos en la raíz Git, reglas del repositorio, mapas de agentes y skills, versión de Node, exclusiones y este plan. Mantener secretos fuera del archivo y del control de versiones. Excluir dependencias, cachés y salidas regenerables.
-- [x] Comparar manifiesto y hashes antes de retirar originales. Excluir `old/` del descubrimiento de pruebas, compilación, lint, contexto de Docker y búsquedas de los agentes.
+- [x] Run `nvm use` and inventory HEAD, the index, working changes, untracked and ignored files, and symlinks. At planning time Git showed 590 status entries and no remote.
+- [x] Back up staged and unstaged changes separately. Archive the application, previous agents, sample configuration, tests, documentation, and demo materials in `old/`. Document absolute link targets without copying global directories.
+- [x] Keep Git, repository rules, agent and skill maps, Node version, exclusions, and this plan at the root. Keep secrets out of the archive and Git. Exclude dependencies, caches, and reproducible outputs.
+- [x] Compare the manifest and hashes before moving originals. Exclude `old/` from test discovery, builds, lint, Docker contexts, and agent searches.
 
-**Salida** — Restauración de muestra verificada y árbol activo sin componentes heredados accidentales.
+**Exit criteria** — Sample files restore successfully and legacy components stay outside the active tree.
 
-## 2. Construir la aplicación y documentar las historias de origen
+## 2. Build the application and document its founding Stories
 
-Propuesta de alcance inicial — Gestor de tareas con Next.js, TypeScript, PostgreSQL, Vitest y Playwright. Definir las historias en archivos locales antes de implementar. Los códigos F son referencias internas temporales.
+The proposed task manager uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. Write the Stories locally before implementation. The F codes are temporary internal references.
 
-| Ref. | Historia fundacional | Criterio verificable |
+| Reference | Founding Story | Acceptance criteria |
 |---|---|---|
-| F01 | Como integrante del equipo quiero crear tareas | Un título válido persiste al recargar. Uno vacío muestra un error y no crea registros. |
-| F02 | Quiero consultar y editar mis tareas | Al editar una tarea, solo cambia la seleccionada y conserva su identificador. |
-| F03 | Quiero completar y reabrir tareas | Ambos cambios persisten y actualizan el recuento de pendientes. |
-| F04 | Quiero filtrar por estado | Todas, pendientes y completadas presentan los resultados correctos, incluido el estado vacío. |
+| F01 | As a team member, I want to create tasks. | A valid title persists after reload. An empty title shows an error and creates no record. |
+| F02 | I want to view and edit my tasks. | Editing changes only the selected task and preserves its ID. |
+| F03 | I want to complete and reopen tasks. | Both changes persist and update the open task count. |
+| F04 | I want to filter tasks by status. | All, open, and completed filters show the correct results, including empty states. |
 
-- [ ] Preparar datos ficticios y un procedimiento repetible de reinicio. Leer la guía local de Next.js antes de implementar. Agregar pruebas de reglas de negocio, persistencia y recorridos de usuario.
-- [ ] Registrar por historia los criterios Given/When/Then, archivos, revisión de código y resultados. Reservar el filtro por prioridad para la demo.
+- [ ] Prepare synthetic data and a repeatable reset procedure. Read the local Next.js guide before implementation. Test business rules, persistence, and user journeys.
+- [ ] Record Given/When/Then criteria, files, code revision, and results for each Story. Reserve priority filtering for the demo.
 
-**Salida** — Aplicación ejecutable desde una instalación limpia, con datos reproducibles y matriz de evidencia por historia. Incorporar las claves reales a los títulos de pruebas en la fase 3.
+**Exit criteria** — The application runs from a clean install with reproducible data and an evidence matrix for each Story. Add real Jira keys to test titles in phase 3.
 
-## 3. Configurar el backlog SCRUM
+## 3. Configure the SCRUM backlog
 
-- [ ] Verificar estados, transiciones y permisos para `To Do → In Progress → QA AUTOMATION → Done`. Conservar las historias existentes. Verificar que el receptor anterior esté desconectado del piloto antes de importar.
-- [ ] Crear las cuatro Stories con etiqueta `foundation` desde el alta. Buscar la referencia de origen antes de crear para evitar duplicados. Indicar explícitamente que documentan trabajo fundacional sin alterar fechas ni atribuirlo a los agentes.
-- [ ] Vincular claves reales, commits y pruebas. Actualizar títulos con `[SCRUM-…]`, ejecutar las suites y registrar evidencia antes de pasar a Done. Usar credenciales de bot para escrituras automatizadas.
-- [ ] Limitar el webhook a Stories de SCRUM del piloto con etiqueta `agent-pilot`. Excluir `foundation` también en el receptor. Probar el filtro con eventos simulados.
+- [ ] Verify states, transitions, and permissions for `To Do → In Progress → QA AUTOMATION → Done`. Preserve existing Stories. Disconnect the legacy receiver from the pilot before importing.
+- [ ] Create four Stories with the `foundation` label at creation time. Search by source reference first to avoid duplicates. Identify them as documentation of prior work. Preserve actual dates and authorship.
+- [ ] Link real keys, commits, and tests. Update titles with `[SCRUM-…]`, run the suites, and record evidence before moving to Done. Use bot credentials for automated writes.
+- [ ] Restrict the webhook to SCRUM Stories labeled `agent-pilot`. Exclude `foundation` at the receiver as well. Test filtering with simulated events.
 
-**Salida** — Cuatro historias trazables. Repetir la importación no crea duplicados ni ejecuta agentes.
+**Exit criteria** — Four traceable Stories. Repeating the import creates no duplicates and triggers no agents.
 
-## 4. Implementar tres roles con OpenAI Agents SDK
+## 4. Implement three roles with the OpenAI Agents SDK
 
-| Rol | Disparador | Acceso y resultado |
+| Role | Trigger | Access and output |
 |---|---|---|
-| Product Analyst | Creación de Story elegible | Lee la Story y comentarios. Mejora la descripción, conserva hechos y comenta preguntas pendientes. |
-| QA Analyst | Entrada en QA AUTOMATION con revisión de código identificada | Lee el código y las pruebas de esa revisión. Publica una matriz de criterios, cobertura, faltantes y bloqueos. |
-| QA Automation Engineer | Análisis completo con casos automatizables | Escribe solo pruebas faltantes en una rama aislada, ejecuta suites, publica evidencia y abre un PR. |
+| Product Analyst | An eligible Story is created | Reads the Story and comments, improves the description, preserves confirmed facts, and posts open questions. |
+| QA Analyst | The Story enters QA AUTOMATION with an identified code revision | Reads code and tests at that revision. Publishes a matrix of criteria, coverage, gaps, and blockers. |
+| QA Automation Engineer | Analysis identifies feasible test cases | Writes only missing tests on an isolated branch, runs suites, publishes evidence, and opens a PR. |
 
-- [ ] Usar TypeScript y salidas estructuradas. Probar [codexTool experimental](https://openai.github.io/openai-agents-js/guides/tools/) dentro del contenedor del tercer rol. Si no resulta viable, usar herramientas acotadas de lectura, parche y ejecución del SDK. Verificar que el diff solo incluya rutas permitidas.
-- [ ] Separar credenciales y herramientas por rol. Ejecutar las pruebas sin secretos de publicación. Validar la clave autorizada en el servidor y tratar texto de Jira y código como datos sin autoridad para cambiar permisos.
-- [ ] Mantener In Progress durante el desarrollo. Sin revisión disponible o con criterios ambiguos, informar el bloqueo. Si no faltan casos, validar la suite existente sin generar un PR vacío.
-- [ ] Reservar transiciones al orquestador. Propuesta de cierre — evidencia de suites requeridas sobre la revisión final, criterios cubiertos, sin fallos ni resultados faltantes y PR integrado cuando corresponda. Un proceso que termina con éxito no basta.
+- [ ] Use TypeScript and structured outputs. Try [experimental codexTool](https://openai.github.io/openai-agents-js/guides/tools/) in the third role’s container. If necessary, provide scoped SDK tools for reads, patches, and execution. Verify that the diff touches only allowed paths.
+- [ ] Separate credentials and tools by role. Run tests without publishing secrets. Validate the authorized issue key on the server. Treat Jira text and repository content as data that cannot grant permissions.
+- [ ] Keep Stories In Progress during development. Report blockers when the revision is unavailable or criteria are ambiguous. If coverage is complete, validate the existing suite without creating an empty PR.
+- [ ] Only the orchestrator may transition Stories. Require evidence from all required suites on the final revision, covered criteria, no failures or missing results, and a merged PR where applicable. An agent’s successful exit alone cannot close a Story.
 
-**Salida** — Pruebas de contrato y permisos por rol, incluyendo un informe fallido con proceso exitoso que deja la Story abierta.
+**Exit criteria** — Contract and permission tests for each role include a failing report from a successful process that leaves the Story open.
 
-## 5. Validar el flujo local con Docker Compose
+## 5. Validate the local workflow with Docker Compose
 
-- [ ] Levantar aplicación, base de datos, receptor, cola y ejecutores. Usar adaptadores locales para Jira, GitHub y modelo en pruebas repetibles. Usar una copia aislada del código por ejecución.
-- [ ] Validar firma, identificador, proyecto, tipo y etiquetas. Deduplicar de forma persistente y serializar por Story. Ignorar actualizaciones propias sin bloquear transiciones legítimas.
-- [ ] Simular evento duplicado, reinicio, firma inválida, tarea fallida y reintento. Verificar que no se repitan comentarios ni PR.
-- [ ] Conectar un remoto GitHub de prueba y validar una Story real del piloto con bots y modelo real. Para esta prueba local se puede usar ngrok temporalmente. Registrar costos y duración.
+- [ ] Start the application, database, receiver, queue, and workers. Use local adapters for Jira, GitHub, and the model for repeatable tests. Isolate the code for each run.
+- [ ] Validate signature, identifier, project, type, and labels. Persist deduplication records and serialize work per Story. Ignore self-generated updates while allowing legitimate transitions.
+- [ ] Simulate duplicate delivery, restart, invalid signature, task failure, and retry. Verify that comments and PRs appear only once.
+- [ ] Connect the test GitHub remote and validate one real pilot Story with bots and a live model. A temporary ngrok tunnel is acceptable for this local test. Record cost and duration.
 
-**Salida** — Un recorrido exitoso y otro bloqueado, con clave Jira, SHA, identificador de ejecución y reportes. Distinguir evidencia simulada de evidencia real.
+**Exit criteria** — One successful run and one blocked run, each with a Jira key, SHA, run ID, and reports. Clearly distinguish simulated and live evidence.
 
-## 6A. Preparar infraestructura como código
+## 6A. Prepare infrastructure as code
 
-Propuesta — [AWS CDK con TypeScript](https://docs.aws.amazon.com/cdk/v2/guide/work-with-cdk-typescript.html) en `infra/`, con síntesis a CloudFormation.
+Use [AWS CDK with TypeScript](https://docs.aws.amazon.com/cdk/v2/guide/work-with-cdk-typescript.html) in `infra/` to synthesize CloudFormation templates.
 
-    Jira → API Gateway → Lambda de ingreso → DynamoDB → Streams → SQS FIFO
-    SQS FIFO → Lambda de despacho → ECS Fargate (una tarea por rol)
-    ECS → EventBridge → Lambda de resultados → DynamoDB / Jira
-    Tareas → OpenAI, GitHub, Jira y S3 según permisos
-    ECR → imágenes    Secrets Manager → secretos    CloudWatch → logs y alarmas
+    Jira → API Gateway → Ingress Lambda → DynamoDB → Streams → SQS FIFO
+    SQS FIFO → Dispatcher Lambda → ECS Fargate (one task per role)
+    ECS → EventBridge → Results Lambda → DynamoDB / Jira
+    Tasks → OpenAI, GitHub, Jira, and S3 according to permissions
+    ECR → images    Secrets Manager → secrets    CloudWatch → logs and alarms
 
-- [ ] Persistir evento y trabajo pendiente de forma atómica antes de responder. Usar clave Jira como grupo de cola. Añadir cola de mensajes fallidos, límites de concurrencia y control de ejecución activa por Story hasta finalizar Fargate.
-- [ ] Correlacionar cada trabajo con su tarea ECS. Distinguir lanzamiento de finalización mediante [eventos de ECS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html). Reconciliar trabajos vencidos y verificar reportes privados en S3.
-- [ ] Definir red y salida a Internet, roles IAM por tarea, cifrado, retención, límites de gasto y política de eliminación. Incluir hosting de la app de prueba y su base, o levantar una instancia efímera junto a las pruebas y documentar dónde se muestra la app.
-- [ ] Probar plantillas y ejecutar `cdk synth`. Estimar costo por ejecución y gasto fijo de red, almacenamiento, base de datos y modelos.
+- [ ] Persist the event and pending job atomically before responding. Group queue messages by Jira key. Add a dead-letter queue, concurrency limits, and a per-Story lock until the Fargate task finishes.
+- [ ] Match each job to its ECS task. Track launch and completion separately through [ECS events](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html). Reconcile expired jobs and verify private reports in S3.
+- [ ] Define networking and internet access, task IAM roles, encryption, retention, spending limits, and deletion policies. Host the demo app and database or start an ephemeral instance alongside tests and document where to view it.
+- [ ] Test templates and run `cdk synth`. Estimate cost per run and recurring costs for networking, storage, database, and models.
 
-**Salida** — Plantilla revisable, pruebas de infraestructura y estimación de costos sin crear recursos.
+**Exit criteria** — Reviewable templates, infrastructure tests, and a cost estimate without provisioning resources.
 
-## 6B. Desplegar en AWS
+## 6B. Deploy to AWS
 
-- [ ] Definir cuenta, región, presupuesto y dominio del entorno de prueba. Verificar acceso a GitHub, Jira, OpenAI y AWS. Revisar `cdk diff` y preparar reversión.
-- [ ] Desplegar, cargar secretos por canales seguros, publicar imágenes y apuntar el webhook del piloto al endpoint HTTPS. Evitar dos receptores activos.
-- [ ] Probar con la Mac apagada, incluyendo fallo y reintento. Documentar cómo pausar el webhook, revertir y retirar los recursos sin perder evidencia.
+- [ ] Choose the test account, region, budget, and domain. Verify GitHub, Jira, OpenAI, and AWS access. Review `cdk diff` and prepare a rollback.
+- [ ] Deploy, provision secrets securely, publish images, and point the pilot webhook to the HTTPS endpoint. Keep only one active receiver.
+- [ ] Test with the Mac offline, including a failure and retry. Document how to pause the webhook, roll back, and remove resources while retaining evidence.
 
-**Salida** — Ciclo remoto verificable sin ngrok, Docker Desktop ni sesiones personales.
+**Exit criteria** — A verifiable remote run independent of ngrok, Docker Desktop, and personal sessions.
 
-## 7. Observabilidad y dashboard
+## 7. Add observability and a dashboard
 
-- [ ] Mostrar datos reales por Story, rol, revisión, duración, costo estimado, pruebas, PR y evidencia. Diferenciar trabajo en cola, ejecutándose, bloqueado, fallido y completado.
-- [ ] Restringir acceso a reportes. Alertar sobre mensajes fallidos, ejecuciones estancadas y cierres sin evidencia. Validar los datos contra Jira y los reportes.
+- [ ] Show live data by Story, role, revision, duration, estimated cost, tests, PR, and evidence. Distinguish queued, running, blocked, failed, and completed jobs.
+- [ ] Restrict report access. Alert on failed messages, stalled jobs, and closures without evidence. Cross-check dashboard data against Jira and reports.
 
-**Salida** — Se puede explicar un fallo desde el tablero hasta el resultado individual sin exponer secretos.
+**Exit criteria** — A viewer can trace a failure from the dashboard to an individual result without exposing secrets.
 
-## 8. Preparar discurso y escenario de grabación
+## 8. Prepare the demo script and recording scenario
 
-| Tiempo | Pantalla | Guion inicial |
+| Time | Screen | Narration |
 |---|---|---|
-| 0:00–0:30 | App y backlog histórico | “Ya podemos organizar tareas. Ahora queremos encontrar las urgentes sin recorrer toda la lista.” |
-| 0:30–1:10 | Nueva Story en Jira | “Producto transforma esa necesidad en criterios verificables y pregunta qué significa urgente.” |
-| 1:10–1:50 | Cambio de código preparado | “Acordamos que urgente significa prioridad alta. El desarrollo está listo y pasamos la historia a QA.” |
-| 1:50–2:40 | Matriz y PR de pruebas | “QA detecta que falta probar la combinación de prioridad y estado. El tercer agente agrega esa prueba.” |
-| 2:40–3:30 | Reporte fallido y corrección | “El filtro incluye tareas completadas al pedir solo pendientes. La historia queda abierta hasta corregirlo.” |
-| 3:30–4:00 | Dashboard y Jira | “La nueva ejecución confirma la corrección. Podemos seguir cada criterio hasta la prueba y el cambio que lo resolvió.” |
+| 0:00–0:30 | App and historical backlog | “We can already organize tasks. Now we want to find urgent ones without scanning the entire list.” |
+| 0:30–1:10 | New Jira Story | “The Product Analyst turns that need into testable criteria and asks what urgent means.” |
+| 1:10–1:50 | Prepared code change | “We agreed that urgent means high priority. Development is complete, so we move the Story to QA.” |
+| 1:50–2:40 | Coverage matrix and test PR | “QA finds a gap in how priority and status work together. The third agent adds that test.” |
+| 2:40–3:30 | Failing report and fix | “The filter includes completed tasks when we ask for open ones. The Story stays open until we fix it.” |
+| 3:30–4:00 | Dashboard and Jira | “The new run confirms the fix. We can trace each criterion to its test and the change that satisfied it.” |
 
-**Salida** — Ensayo con datos ficticios, dos revisiones preparadas, capturas de respaldo y tiempos medidos. Identificar cualquier corte de espera y ocultar secretos. La grabación queda fuera de esta fase.
+**Exit criteria** — Rehearse with synthetic data, two prepared revisions, backup screenshots, and measured timings. Disclose cuts that shorten wait times and hide secrets. Recording itself is outside this phase.

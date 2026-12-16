@@ -3,15 +3,15 @@
   "ok": true,
   "command": "deliver",
   "type": "sequence",
-  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/03-secuencia.json",
-  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/03-secuencia.html",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/03-secuencia.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/03-secuencia.html",
   "specification": {
-    "sha256": "01bbda101aee1e817c8634ae27d9827d0b2e84c5b20ee981a4b3cce3455c3db6",
-    "bytes": 2208
+    "sha256": "8cf7e961839848fe27f3b106f88c0009280107c2d47e14ca3e5b9d66f546ef9a",
+    "bytes": 2193
   },
   "artifact": {
-    "sha256": "2bf0362c92abd59b7c3b03ed5ff75e74b45320d821a8947ae70165da9181b62e",
-    "bytes": 800310
+    "sha256": "e39d0f8c3e5198533a757343acaf3ac51a12698eea419f340ab34783bf036c63",
+    "bytes": 800238
   },
   "validation": {
     "checksPassed": 9,

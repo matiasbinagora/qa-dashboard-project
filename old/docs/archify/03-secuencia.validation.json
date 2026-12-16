@@ -3,7 +3,7 @@
   "ok": true,
   "command": "validate",
   "type": "sequence",
-  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/03-secuencia.json",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/03-secuencia.json",
   "checks": [
     {
       "name": "single_svg",

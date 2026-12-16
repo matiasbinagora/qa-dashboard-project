@@ -1,68 +1,50 @@
 [
   {
     "diagram_type": "architecture",
-    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/01-arquitectura.html",
-    "specification_sha256": "45c29dfbd9d5560912af92db4874a56bbb67533666473c365db279435900ae13",
-    "artifact_sha256": "f48a10db2ffb3b76d8589bf805f3452bbb14ab043e2f30144f177acfc5dfbfa3",
-    "validation": "9/9 showcase, 0 errors, 0 warnings",
-    "browser_evidence": "passed",
-    "visual_review": "passed",
-    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
-    "correction_rounds": 0
+    "output": "01-arquitectura.html",
+    "specification_sha256": "438f9dd33edd115088de98eb6b02aaf65a631b4e675b47fd45525801cc3e972f",
+    "artifact_sha256": "c322223ea5efb73fa4549d430468bd1546d737553f99821587a0fa5131eac3be",
+    "browser_evidence": "01-arquitectura.visual-check.json",
+    "visual_review": "pending"
   },
   {
     "diagram_type": "lifecycle",
-    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/02-estados.html",
-    "specification_sha256": "b75b2e60f34572ba9b615388af281c2167ff0b809071adc8a8ee0af57612bcd9",
-    "artifact_sha256": "4a3f3b43373631ed67875624d034697c8273109088d8d0c40e70003ba3393071",
-    "validation": "9/9 showcase, 0 errors, 0 warnings",
-    "browser_evidence": "passed",
-    "visual_review": "passed",
-    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
-    "correction_rounds": 1
+    "output": "02-estados.html",
+    "specification_sha256": "14a07a35b21f47d69fdf67d23b758aacaf6773263c00b7e78f34baae6d719858",
+    "artifact_sha256": "4d4ddef026723d028859a99f843cd8a7b8837a07042d1c6e6df0ddadb6e64830",
+    "browser_evidence": "02-estados.visual-check.json",
+    "visual_review": "pending"
   },
   {
     "diagram_type": "sequence",
-    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/03-secuencia.html",
-    "specification_sha256": "01bbda101aee1e817c8634ae27d9827d0b2e84c5b20ee981a4b3cce3455c3db6",
-    "artifact_sha256": "2bf0362c92abd59b7c3b03ed5ff75e74b45320d821a8947ae70165da9181b62e",
-    "validation": "9/9 showcase, 0 errors, 0 warnings",
-    "browser_evidence": "passed",
-    "visual_review": "passed",
-    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
-    "correction_rounds": 1
+    "output": "03-secuencia.html",
+    "specification_sha256": "8cf7e961839848fe27f3b106f88c0009280107c2d47e14ca3e5b9d66f546ef9a",
+    "artifact_sha256": "e39d0f8c3e5198533a757343acaf3ac51a12698eea419f340ab34783bf036c63",
+    "browser_evidence": "03-secuencia.visual-check.json",
+    "visual_review": "pending"
   },
   {
     "diagram_type": "workflow",
-    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/04-responsabilidades.html",
-    "specification_sha256": "6b36c1d11c2307002311c9bd811f19e5ea53edd81c296aeb08a7a6ef0cb03b1c",
-    "artifact_sha256": "8b76c5c6762e01ac190c727792cb478cacbde25b207de98fe29c71b941d9ff8a",
-    "validation": "9/9 showcase, 0 errors, 0 warnings",
-    "browser_evidence": "passed",
-    "visual_review": "passed",
-    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
-    "correction_rounds": 0
+    "output": "04-responsabilidades.html",
+    "specification_sha256": "0ceec72cd80f152325bc2ad32ae383abb85d9880ba50e7317f5009ee76994c41",
+    "artifact_sha256": "0f8207d1ba0ff7c1dc0bc2f3ee3b7b38c6e7a27b2765b8d044826de0cf55108a",
+    "browser_evidence": "04-responsabilidades.visual-check.json",
+    "visual_review": "pending"
   },
   {
     "diagram_type": "dataflow",
-    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/05-evidencia.html",
-    "specification_sha256": "207f8a5a188068fcc3bd018e90644fba3a50f764ecfe575c44a789766d152579",
-    "artifact_sha256": "e3219c192aae793b23aaa7b4b6b735fdc85788520a9454e97c16a0b5c2ec8998",
-    "validation": "9/9 showcase, 0 errors, 0 warnings",
-    "browser_evidence": "passed",
-    "visual_review": "passed",
-    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
-    "correction_rounds": 0
+    "output": "05-evidencia.html",
+    "specification_sha256": "26233992a5fb396cc91dae3cb0ab03ce54d8331a3901fc2c9d5dfc79ac778d8c",
+    "artifact_sha256": "988a5d049aefe8bf86df7ae58c2636b8b957d39342aaf0678ca0c4fdc2373226",
+    "browser_evidence": "05-evidencia.visual-check.json",
+    "visual_review": "pending"
   },
   {
     "diagram_type": "architecture",
-    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/06-identidades.html",
-    "specification_sha256": "2a5108c88859314a6b2322fcc7570de5190d1d2147699fe0333d1f923b46e236",
-    "artifact_sha256": "cb79770a556becbae8ab5de20ef97163476e48666d60cfe62d670467c0532d00",
-    "validation": "9/9 showcase, 0 errors, 0 warnings",
-    "browser_evidence": "passed",
-    "visual_review": "passed",
-    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
-    "correction_rounds": 0
+    "output": "06-identidades.html",
+    "specification_sha256": "63d4bd0728c922a3b82e8c4c7536a8cb846c71cf4c49e9505a92aacd8e8b9606",
+    "artifact_sha256": "21ac3aba3e1b98d4a0d29b056fc224f3476b0d3576cf7c67b0de8e2fa0af3bb7",
+    "browser_evidence": "06-identidades.visual-check.json",
+    "visual_review": "pending"
   }
 ]

@@ -10,6 +10,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # QA Dashboard Agent Rules
 
+## Documentation language
+
+Write and maintain all project documentation in English, including plans, READMEs, Jira Stories, agent reports, diagrams, presentations, and speaker notes.
+
 ## Archive boundary
 
 Exclude `old/` (legacy demo) and `.phase1-local/` (private recovery data) from routine searches, coverage discovery, builds, tests and deployment. Inspect them only for an explicit historical or recovery task. Keep these exclusions when adding new tooling.

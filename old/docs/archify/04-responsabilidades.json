@@ -2,8 +2,9 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "04 · Contratos de los tres agentes",
-    "quality_profile": "showcase"
+    "title": "04 · Three Agent Contracts",
+    "quality_profile": "showcase",
+    "locale": "en"
   },
   "lanes": [
     {
@@ -25,8 +26,8 @@
       "lane": "refine",
       "col": 0,
       "type": "external",
-      "label": "Leer Story",
-      "sublabel": "Descripción y comentarios",
+      "label": "Read Story",
+      "sublabel": "Description and comments",
       "width": 165
     },
     {
@@ -34,8 +35,8 @@
       "lane": "refine",
       "col": 1,
       "type": "backend",
-      "label": "Refinar",
-      "sublabel": "Descripción y comentario",
+      "label": "Refine",
+      "sublabel": "Description and comment",
       "width": 165
     },
     {
@@ -43,8 +44,8 @@
       "lane": "discover",
       "col": 1,
       "type": "backend",
-      "label": "Leer cobertura",
-      "sublabel": "Criterios y e2e/",
+      "label": "Read Coverage",
+      "sublabel": "Criteria and e2e/",
       "width": 165
     },
     {
@@ -52,8 +53,8 @@
       "lane": "discover",
       "col": 2,
       "type": "messagebus",
-      "label": "Comentar gaps",
-      "sublabel": "Escenarios sin automatizar",
+      "label": "Report Gaps",
+      "sublabel": "Uncovered scenarios",
       "width": 165
     },
     {
@@ -61,8 +62,8 @@
       "lane": "author",
       "col": 2,
       "type": "backend",
-      "label": "Escribir tests",
-      "sublabel": "Solo los faltantes",
+      "label": "Write Tests",
+      "sublabel": "Only missing tests",
       "width": 165
     },
     {
@@ -70,7 +71,7 @@
       "lane": "author",
       "col": 3,
       "type": "backend",
-      "label": "Ejecutar",
+      "label": "Run",
       "sublabel": "Playwright",
       "width": 165
     },
@@ -79,8 +80,8 @@
       "lane": "author",
       "col": 4,
       "type": "external",
-      "label": "Reportar",
-      "sublabel": "Resultados exactos en Jira",
+      "label": "Report",
+      "sublabel": "Exact results in Jira",
       "width": 165
     }
   ],
@@ -97,7 +98,7 @@
     {
       "from": "context",
       "to": "refined",
-      "label": "Refinamiento"
+      "label": "Refinement"
     },
     {
       "from": "refined",
@@ -107,7 +108,7 @@
     {
       "from": "inspect",
       "to": "gaps",
-      "label": "Comparar"
+      "label": "Compare"
     },
     {
       "from": "gaps",
@@ -122,24 +123,24 @@
     {
       "from": "run",
       "to": "report",
-      "label": "Evidencia"
+      "label": "Evidence"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Límites de responsabilidad",
+      "title": "Responsibility Boundaries",
       "items": [
-        "Refinement modifica descripción y comentario.",
-        "Discovery comenta cobertura; no edita código."
+        "Refinement updates the description and comment.",
+        "Discovery comments on coverage; it does not edit code."
       ]
     },
     {
       "dot": "violet",
-      "title": "Autoría y coordinación",
+      "title": "Authoring and Coordination",
       "items": [
-        "Test Author escribe tests y reporta resultados.",
-        "El orquestador realiza los cambios de estado."
+        "Test Author writes tests and reports results.",
+        "The orchestrator performs status transitions."
       ]
     }
   ]
