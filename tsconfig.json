@@ -1,5 +1,11 @@
 {
-  "compilerOptions": { "noEmit": true, "strict": true },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.mts"],
+  "compilerOptions": {
+    "target": "ES2022", "lib": ["dom","dom.iterable","esnext"],
+    "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx",
+    "strict": true, "allowJs": true, "noEmit": true, "esModuleInterop": true,
+    "resolveJsonModule": true, "isolatedModules": true, "skipLibCheck": true,
+    "incremental": true, "plugins": [{"name": "next"}]
+  },
+  "include": ["next-env.d.ts", "app/**/*.tsx", "app/**/*.ts", "lib/**/*.ts", "tests/**/*.ts", "e2e/**/*.ts", "*.ts", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
   "exclude": ["old", ".phase1-local", ".worktrees", "node_modules"]
 }

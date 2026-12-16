@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 190" fill="none">
+<defs>
+ <linearGradient id="sky" x2="1" y2=".15"><stop stop-color="#fbecd4"/><stop offset=".42" stop-color="#fcebd1"/><stop offset="1" stop-color="#ffcfab"/></linearGradient>
+ <linearGradient id="mist"><stop stop-color="#fbecd4"/><stop offset="1" stop-color="#fbecd4" stop-opacity="0"/></linearGradient>
+ <path id="tree" d="M-1 0v-14C-14-22-7-61 0-81 8-52 12-21 1-14V0Z"/>
+ <g id="villa"><path fill="#fff3cb" d="M0 0h49v23H0z"/><path fill="#db8b53" d="M34 0h15v23H34z"/><path fill="#ad5334" d="M-5 1 5-10h34L53 1Z"/><path fill="#663f2c" d="M7 7h5v6H7zm12 0h5v16h-5zm21 0h4v6h-4z"/><path fill="#b45e36" d="M10-9v-8h5v8Z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1000v190H0z"/>
+<circle cx="724" cy="85" r="56" fill="#fff8d9"/>
+<path fill="#fff7e6" opacity=".65" d="M426 60q43-3 56-10c27-19 40 4 63 0s25 9 69 10zm394-25q29-1 49-9c16-8 34 3 55 4l32 5Z"/>
+<path fill="#eeb38b" d="M340 164Q430 100 513 107C590 114 568 81 671 103S805 35 892 72L1000 30v160H340Z"/>
+<path fill="#e5986d" d="M343 160Q510 70 677 126T1000 49v141H343Z"/>
+<path fill="#9fa781" d="M365 171C467 158 531 93 599 110S705 138 827 95 940 99 1000 73V190H365Z"/>
+<path fill="#768f73" d="M490 190Q553 153 631 145C780 124 826 160 1000 81v109Z"/>
+<g fill="#305949">
+<use href="#tree" transform="translate(812 133) scale(.55 .75)"/>
+<use href="#tree" transform="translate(827 135) scale(.75 1.02)"/>
+<use href="#tree" transform="translate(902 121) scale(.7 .91)"/>
+<use href="#tree" transform="translate(916 119) scale(.53 .72)"/>
+</g>
+<use href="#villa" transform="translate(842 104) scale(1 .95)"/>
+<path fill="#ebb05c" d="M519 190C626 179 671 149 756 143S897 102 1000 118v72Z"/>
+<path fill="#ffe0a0" d="M872 126c-105 13-9 22-81 29s-112 16-131 35h62c-4-19 107-21 111-39s-29-10 39-25Z"/>
+<path fill="#517a61" d="M310 190Q498 92 679 172L740 190Z"/>
+<path fill="#234f46" d="M764 190Q862 132 1000 139v51Z"/>
+<g fill="#214d43">
+<use href="#tree" transform="translate(947 162) scale(1.06 1.43)"/>
+<use href="#tree" transform="translate(967 158) scale(.66 1.08)"/>
+<use href="#tree" transform="translate(560 168) scale(.5 .68)"/>
+<use href="#tree" transform="translate(573 167) scale(.4 .5)"/>
+</g>
+<path fill="url(#mist)" d="M252 0h299v190H252z"/>
+<path stroke="#745a41" stroke-width="2.3" stroke-linecap="round" d="M600 42q7 0 11 6 3-8 11-10m-49 23q5-1 9 4 3-6 8-7m46-35q5 0 9 4 2-5 7-6"/>
+</svg>

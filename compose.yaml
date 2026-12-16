@@ -1,0 +1,22 @@
+x-db: &database
+  image: postgres:16-alpine
+  environment:
+    POSTGRES_USER: daymark
+    POSTGRES_PASSWORD: local-demo
+    POSTGRES_DB: daymark
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U daymark -d daymark"]
+    interval: 2s
+    timeout: 3s
+    retries: 15
+services:
+  db:
+    <<: *database
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["tasks:/var/lib/postgresql/data"]
+  test-db:
+    <<: *database
+    ports: ["127.0.0.1:55433:5432"]
+    tmpfs: ["/var/lib/postgresql/data"]
+volumes:
+  tasks:
