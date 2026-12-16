@@ -31,3 +31,16 @@ As a team member, I want to focus on unfinished work or review what I have compl
 - Given a mixed list, when I choose All, Open, or Completed, then I see exactly the matching tasks.
 - Given an active filter, when a task stops matching, then it leaves the view and the counts update.
 - Given a filter with no matches, when I view it, then an empty state appears and I can return to All.
+
+## Verification record
+
+On December 16, 2026, revision `accdcdb5fef153424b7ec35fff0e92173bb4b0de` passed a clean npm install, lint, type checking, and a production build with Node 22.23.2. All 15 test executions passed. These are local results with synthetic data. Jira import is pending.
+
+| Story | Implementation | Unit | PostgreSQL | Chromium desktop and mobile |
+|---|---|---|---|---|
+| F01 | [Validation](lib/tasks.ts), [writes](lib/store.ts), [form](app/board.tsx) | 1 passed | 1 passed | 2 passed |
+| F02 | [Editor](app/board.tsx), [update](lib/store.ts) | — | 1 passed | 2 passed |
+| F03 | [Status and counts](app/board.tsx), [persistence](lib/store.ts) | — | 1 passed | 2 passed |
+| F04 | [Filtering](lib/tasks.ts), [list](app/board.tsx), [layout](app/globals.css) | 1 passed | — | 4 passed |
+
+See the [unit tests](tests/unit/tasks.test.ts), [integration tests](tests/integration/store.test.ts), [browser tests](e2e/tasks.spec.ts), and [reproduction steps](README.md#verify-a-clean-install). The browser suite uses desktop and mobile viewport emulation in Chromium. The F04 total includes layout checks at both widths.

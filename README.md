@@ -2,7 +2,7 @@
 
 The pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three agents will handle product analysis, coverage analysis, and test automation.
 
-**Phase 1 is complete.** The [original demo](old/README.md) is archived. Phase 2 will introduce a task manager and document the Stories behind its initial features. There is no application package to install or run at the repository root yet.
+**Phase 2 is complete.** Daymark is a local task manager built with Next.js and PostgreSQL. Create and edit tasks, mark them complete, reopen them, filter by status, and search by title. See the [founding Stories and test evidence](FOUNDATION.md). The [original demo](old/README.md) remains archived.
 
 See the [implementation plan](PLAN.md) for the Jira, OpenAI Agents SDK, Docker, and AWS milestones. Write all project documentation in English.
 
@@ -21,9 +21,43 @@ direnv exec . node --version
 git remote -v
 ```
 
-When you enter the directory, direnv selects Node 22 from `.nvmrc` and loads `.env` if present. It restores your previous environment when you leave. Phase 1 requires no credentials. Keep secrets in your local `.env` and review changes to `.envrc` before authorizing them.
+When you enter the directory, direnv selects Node 22 from `.nvmrc` and loads `.env` if present. It restores your previous environment when you leave. The local app requires no Jira or model credentials. Keep secrets in your local `.env` and review changes to `.envrc` before authorizing them.
 
 Check your GitHub identity with `gh api user --jq .login` and the destination with `gh repo view --json nameWithOwner`. The canonical repository is [matiasbinagora/qa-dashboard-project](https://github.com/matiasbinagora/qa-dashboard-project).
+
+## Run Daymark
+
+Start Docker with Compose v2. From the project root, run the following commands on first use.
+
+```bash
+nvm use
+npm ci
+npm run db:up
+npm run db:reset
+npm run dev
+```
+
+Open [Daymark](http://127.0.0.1:3000). The app uses one shared list with no sign-in. Keep it on localhost and use synthetic data only. The PostgreSQL credentials in Compose are for this local demo.
+
+**Reset replaces all demo tasks** with six examples, four open and two completed. Skip `npm run db:reset` on subsequent starts to preserve your work. To stop the app press Ctrl+C, then run `docker compose stop`. The demo database uses a named volume on port 55432.
+
+## Verify a clean install
+
+After installing dependencies, run these commands in order. Integration and browser tests share a disposable PostgreSQL service on port 55433. Each case resets that service, so run the suites sequentially. Playwright starts a separate production server on port 3217.
+
+```bash
+nvm use
+npx playwright install chromium
+npm run db:test
+npm run lint
+npm run typecheck
+npm test
+npm run test:integration
+npm run build
+npm run test:e2e
+```
+
+To preview the production build with demo data, start the demo database and run `npm start` with port 3000 free.
 
 ## Historical archive
 

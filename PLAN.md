@@ -1,6 +1,6 @@
 # Product and QA pilot with Jira, OpenAI, and AWS
 
-**December 16, 2026** — Phase 1 is complete. Phase 2 is pending.
+**December 16, 2026** — Phases 1 and 2 are complete. Phase 3 is pending.
 
 The pilot should demonstrate that a team can refine, implement, and verify a new Story with reproducible evidence even when the developer’s Mac is offline. A person implements the feature. Three agents handle product analysis and QA.
 
@@ -17,7 +17,7 @@ We verified 591 Git index entries, 603 backup entries, and 258 archive entries b
 
 ## 2. Build the application and document its founding Stories
 
-The proposed task manager uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. Write the Stories locally before implementation. The F codes are temporary internal references.
+Daymark uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. The [founding Stories](FOUNDATION.md) were written locally before implementation. The F codes are temporary internal references.
 
 | Reference | Founding Story | Acceptance criteria |
 |---|---|---|
@@ -26,8 +26,8 @@ The proposed task manager uses Next.js, TypeScript, PostgreSQL, Vitest, and Play
 | F03 | I want to complete and reopen tasks. | Both changes persist and update the open task count. |
 | F04 | I want to filter tasks by status. | All, open, and completed filters show the correct results, including empty states. |
 
-- [ ] Prepare synthetic data and a repeatable reset procedure. Read the local Next.js guide before implementation. Test business rules, persistence, and user journeys.
-- [ ] Record Given/When/Then criteria, files, code revision, and results for each Story. Reserve priority filtering for the demo.
+- [x] Prepare synthetic data and a repeatable reset procedure. Read the local Next.js guide before implementation. Test business rules, persistence, and user journeys.
+- [x] Record Given/When/Then criteria, files, code revision, and results for each Story. Reserve priority filtering for the demo.
 
 **Exit criteria** — The application runs from a clean install with reproducible data and an evidence matrix for each Story. Add real Jira keys to test titles in phase 3.
 
