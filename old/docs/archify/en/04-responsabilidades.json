@@ -1,0 +1,147 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "04 · Three Agent Contracts",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "lanes": [
+    {
+      "id": "refine",
+      "label": "Refinement Bot"
+    },
+    {
+      "id": "discover",
+      "label": "QA Discovery Bot"
+    },
+    {
+      "id": "author",
+      "label": "Test Author Bot"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "context",
+      "lane": "refine",
+      "col": 0,
+      "type": "external",
+      "label": "Read Story",
+      "sublabel": "Description and comments",
+      "width": 165
+    },
+    {
+      "id": "refined",
+      "lane": "refine",
+      "col": 1,
+      "type": "backend",
+      "label": "Refine",
+      "sublabel": "Description and comment",
+      "width": 165
+    },
+    {
+      "id": "inspect",
+      "lane": "discover",
+      "col": 1,
+      "type": "backend",
+      "label": "Read Coverage",
+      "sublabel": "Criteria and e2e/",
+      "width": 165
+    },
+    {
+      "id": "gaps",
+      "lane": "discover",
+      "col": 2,
+      "type": "messagebus",
+      "label": "Report Gaps",
+      "sublabel": "Uncovered scenarios",
+      "width": 165
+    },
+    {
+      "id": "write",
+      "lane": "author",
+      "col": 2,
+      "type": "backend",
+      "label": "Write Tests",
+      "sublabel": "Only missing tests",
+      "width": 165
+    },
+    {
+      "id": "run",
+      "lane": "author",
+      "col": 3,
+      "type": "backend",
+      "label": "Run",
+      "sublabel": "Playwright",
+      "width": 165
+    },
+    {
+      "id": "report",
+      "lane": "author",
+      "col": 4,
+      "type": "external",
+      "label": "Report",
+      "sublabel": "Exact results in Jira",
+      "width": 165
+    }
+  ],
+  "mainPath": [
+    "context",
+    "refined",
+    "inspect",
+    "gaps",
+    "write",
+    "run",
+    "report"
+  ],
+  "edges": [
+    {
+      "from": "context",
+      "to": "refined",
+      "label": "Refinement"
+    },
+    {
+      "from": "refined",
+      "to": "inspect",
+      "label": "In Progress"
+    },
+    {
+      "from": "inspect",
+      "to": "gaps",
+      "label": "Compare"
+    },
+    {
+      "from": "gaps",
+      "to": "write",
+      "label": "QA AUTOMATION"
+    },
+    {
+      "from": "write",
+      "to": "run",
+      "label": "Specs"
+    },
+    {
+      "from": "run",
+      "to": "report",
+      "label": "Evidence"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Responsibility Boundaries",
+      "items": [
+        "Refinement updates the description and comment.",
+        "Discovery comments on coverage; it does not edit code."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Authoring and Coordination",
+      "items": [
+        "Test Author writes tests and reports results.",
+        "The orchestrator performs status transitions."
+      ]
+    }
+  ]
+}

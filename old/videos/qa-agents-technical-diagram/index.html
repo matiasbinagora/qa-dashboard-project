@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      :root { --navy: #101b2d; --panel: #17263c; --paper: #edf2f3; --white: #f6f8f5; --muted: #a9bac0; --cyan: #76d6d4; --orange: #e99462; --violet: #b59be8; --green: #82d3a8; --line: #53677b; }
+      * { box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; margin: 0; overflow: hidden; background: var(--navy); }
+      body { color: var(--white); font-family: Arial, Helvetica, sans-serif; }
+      #root, .clip, .content { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .content { overflow: hidden; }
+      .grid { position: absolute; inset: 0; opacity: .18; background-image: linear-gradient(#6e8292 1px, transparent 1px), linear-gradient(90deg, #6e8292 1px, transparent 1px); background-size: 64px 64px; }
+      .mono { font-family: monospace; letter-spacing: .08em; }
+      .eyebrow { position: absolute; left: 72px; top: 54px; color: var(--cyan); font-size: 19px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+      h1 { position: absolute; left: 72px; top: 104px; width: 1120px; margin: 0; font-size: 72px; line-height: .96; letter-spacing: -.06em; }
+      h1 em { color: var(--orange); font-style: normal; }
+      .intro { position: absolute; left: 76px; top: 272px; width: 870px; color: var(--muted); font-size: 25px; line-height: 1.3; }
+      .upstream { position: absolute; right: 74px; top: 58px; color: var(--violet); font-size: 17px; text-align: right; line-height: 1.45; }
+      .columns { position: absolute; left: 72px; right: 72px; top: 415px; display: grid; grid-template-columns: 1fr 310px 1fr; gap: 24px; align-items: stretch; }
+      .agent-card { min-height: 390px; padding: 27px 29px; border: 3px solid var(--cyan); border-radius: 8px; background: rgba(23,38,60,.94); }
+      .agent-card.author { border-color: var(--orange); }
+      .card-kicker { margin-bottom: 18px; color: var(--cyan); font-size: 17px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+      .author .card-kicker { color: var(--orange); }
+      .agent-card h2 { margin: 0 0 13px; font-size: 35px; letter-spacing: -.04em; }
+      .agent-card .role { margin: 0 0 24px; color: var(--muted); font-size: 20px; }
+      .agent-card dl { margin: 0; }
+      .agent-card dt { margin-top: 18px; color: var(--cyan); font-size: 15px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+      .author dt { color: var(--orange); }
+      .agent-card dd { margin: 7px 0 0; color: var(--paper); font-size: 19px; line-height: 1.28; }
+      .handoff { position: relative; min-height: 390px; padding: 24px 22px; border: 2px dashed var(--violet); border-radius: 8px; background: rgba(181,155,232,.09); }
+      .handoff::before, .handoff::after { content: ""; position: absolute; top: 190px; width: 24px; height: 3px; background: var(--violet); }
+      .handoff::before { left: -26px; }
+      .handoff::after { right: -26px; }
+      .handoff h3 { margin: 0 0 17px; color: var(--violet); font-size: 16px; letter-spacing: .12em; text-transform: uppercase; }
+      .handoff .signal { margin: 28px 0 18px; color: var(--white); font-size: 28px; font-weight: 800; line-height: 1.05; }
+      .handoff p { color: var(--muted); font-size: 18px; line-height: 1.35; }
+      .handoff ul { padding: 0; margin: 20px 0 0; list-style: none; }
+      .handoff li { padding: 9px 0; border-top: 1px solid rgba(181,155,232,.34); color: var(--paper); font-size: 16px; }
+      .handoff li::before { content: "-> "; color: var(--violet); }
+      .contract { position: absolute; left: 72px; right: 72px; bottom: 55px; display: grid; grid-template-columns: 1.1fr 1fr 1fr; border-top: 2px solid var(--line); }
+      .contract-item { padding: 18px 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.3; }
+      .contract-item + .contract-item { padding-left: 22px; border-left: 1px solid var(--line); }
+      .contract-item strong { display: block; margin-bottom: 6px; color: var(--green); font-size: 14px; letter-spacing: .13em; text-transform: uppercase; }
+      .reveal { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1.5" data-width="1920" data-height="1080">
+      <section id="qa-handoff" class="clip" data-start="0" data-duration="1.5" data-track-index="0">
+        <div id="qa-handoff-content" class="content">
+          <div class="grid" data-layout-ignore></div>
+          <div class="eyebrow mono reveal">Technical map / QA automation handoff</div>
+          <h1 class="reveal">Discovery finds the gap.<br /><em>Author ships the proof.</em></h1>
+          <p class="intro reveal">The downstream QA agents do not overlap responsibilities. One produces a coverage decision; the next turns that decision into executable Playwright evidence.</p>
+          <div class="upstream mono reveal">UPSTREAM: story-refiner<br />INPUT: refined Story + acceptance criteria</div>
+          <div class="columns">
+            <article class="agent-card reveal">
+              <div class="card-kicker mono">01 / Read + diagnose</div>
+              <h2>qa-test-discovery</h2>
+              <p class="role">Coverage analyst</p>
+              <dl>
+                <dt>Reads</dt><dd>Jira description, comments, acceptance criteria, and existing <strong>e2e/</strong> specs.</dd>
+                <dt>Produces</dt><dd>Coverage map, prioritized gaps, proposed test titles, and automation-ready label.</dd>
+                <dt>Boundary</dt><dd>Does not edit application code, tests, or issue status.</dd>
+              </dl>
+            </article>
+            <aside class="handoff reveal">
+              <h3 class="mono">Explicit handoff</h3>
+              <div class="signal">QA<br />automation<br />ready</div>
+              <p>The discovery comment becomes the specification for the author.</p>
+              <ul>
+                <li>missing scenario</li>
+                <li>target spec file</li>
+                <li>risk or blocker</li>
+              </ul>
+            </aside>
+            <article class="agent-card author reveal">
+              <div class="card-kicker mono">02 / Write + verify</div>
+              <h2>test-author</h2>
+              <p class="role">Evidence builder</p>
+              <dl>
+                <dt>Reads</dt><dd>Refined Story, acceptance criteria, and the QA Discovery comment.</dd>
+                <dt>Produces</dt><dd>Only missing Playwright tests, with Jira key in every test title.</dd>
+                <dt>Verifies</dt><dd>Affected spec first, then full suite; reports exact results and transitions when valid.</dd>
+              </dl>
+            </article>
+          </div>
+          <div class="contract">
+            <div class="contract-item reveal"><strong class="mono">Shared contract</strong>Accessible roles, visible user behavior, no arbitrary sleeps.</div>
+            <div class="contract-item reveal"><strong class="mono">Identity boundary</strong>Separate Jira bot credentials for discovery and authoring.</div>
+            <div class="contract-item reveal"><strong class="mono">Observable outcome</strong>Comment, test evidence, and workflow state remain traceable to one Story.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.set("#qa-handoff-content", { autoAlpha: 1 }, 0);
+      tl.fromTo(".eyebrow", { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: .3, ease: "power2.out" }, .05);
+      tl.fromTo("h1", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: .42, ease: "power3.out" }, .12);
+      tl.fromTo(".intro", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: .36, ease: "power2.out" }, .22);
+      tl.fromTo(".upstream", { opacity: 0 }, { opacity: 1, duration: .3 }, .22);
+      tl.fromTo(".agent-card", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: .48, ease: "power3.out" }, .38);
+      tl.fromTo(".author", { x: 30, opacity: 0 }, { x: 0, opacity: 1, duration: .48, ease: "power3.out" }, .45);
+      tl.fromTo(".handoff", { scale: .84, opacity: 0 }, { scale: 1, opacity: 1, duration: .5, ease: "back.out(1.25)" }, .58);
+      tl.fromTo(".contract-item", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: .32, stagger: .08, ease: "power2.out" }, .82);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

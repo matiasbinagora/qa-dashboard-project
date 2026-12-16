@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ink: #15251f;
+        --paper: #eee9dc;
+        --paper-deep: #d9d0bd;
+        --coral: #e46f4f;
+        --sage: #8da791;
+        --night: #101820;
+        --night-panel: #1a2830;
+        --amber: #efb866;
+        --mist: #d9e4dc;
+        --cobalt: #3157b7;
+        --lilac: #aa8dd8;
+        --white: #f7f5ef;
+        --muted: #9aabb0;
+      }
+
+      * { box-sizing: border-box; }
+      html, body {
+        width: 1920px;
+        height: 1080px;
+        margin: 0;
+        overflow: hidden;
+        background: var(--ink);
+      }
+      body {
+        color: var(--white);
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      .scene {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      .scene-fill { position: absolute; inset: 0; }
+      .mono {
+        font-family: monospace;
+        letter-spacing: 0.08em;
+      }
+      .scene-content { position: absolute; inset: 0; }
+      .eyebrow {
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      .headline {
+        font-size: 76px;
+        line-height: 0.98;
+        letter-spacing: -0.055em;
+        font-weight: 800;
+      }
+      .body-copy {
+        font-size: 27px;
+        line-height: 1.3;
+        color: #b8c6bf;
+      }
+      .micro {
+        font-size: 18px;
+        line-height: 1.35;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        min-height: 42px;
+        padding: 0 17px;
+        border: 2px solid currentColor;
+        border-radius: 999px;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      /* Alternative A: editorial command center */
+      #scene-a { color: var(--ink); }
+      #scene-a .scene-fill { background: var(--paper); }
+      #scene-a .a-grid {
+        position: absolute;
+        inset: 0;
+        opacity: 0.35;
+        background-image: linear-gradient(var(--paper-deep) 1px, transparent 1px), linear-gradient(90deg, var(--paper-deep) 1px, transparent 1px);
+        background-size: 80px 80px;
+      }
+      #scene-a .a-orb {
+        position: absolute;
+        width: 520px;
+        height: 520px;
+        right: -80px;
+        top: -170px;
+        border-radius: 50%;
+        background: var(--coral);
+        opacity: 0.82;
+      }
+      #scene-a .a-header { position: absolute; left: 86px; top: 72px; right: 86px; display: flex; justify-content: space-between; align-items: start; }
+      #scene-a .a-header .eyebrow { color: #a34838; }
+      #scene-a .a-kicker { max-width: 460px; text-align: right; font-weight: 700; color: #2f3935; }
+      #scene-a .a-copy { position: absolute; left: 86px; top: 180px; width: 650px; }
+      #scene-a .a-copy .headline { margin: 0 0 28px; }
+      #scene-a .a-copy .body-copy { color: #56675e; max-width: 580px; }
+      #scene-a .a-board { position: absolute; left: 720px; top: 178px; width: 1115px; height: 700px; padding: 30px; border: 3px solid var(--ink); background: rgba(247,245,239,0.88); box-shadow: 18px 18px 0 var(--sage); }
+      #scene-a .a-board-title { display: flex; justify-content: space-between; align-items: center; padding-bottom: 22px; border-bottom: 2px solid var(--ink); }
+      #scene-a .a-board-title strong { font-size: 26px; }
+      #scene-a .a-board-title span { color: #a6513a; font-weight: 700; }
+      #scene-a .lane { position: relative; margin-top: 25px; padding: 22px 22px 25px; border: 2px solid var(--ink); }
+      #scene-a .lane-title { display: flex; justify-content: space-between; margin-bottom: 18px; font-size: 17px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
+      #scene-a .lane-title span { color: #2f3935; }
+      #scene-a .lane-items { display: flex; gap: 15px; }
+      #scene-a .lane-item { flex: 1; min-height: 126px; padding: 17px; background: var(--ink); color: var(--white); }
+      #scene-a .lane-item strong { display: block; margin: 20px 0 10px; font-size: 19px; }
+      #scene-a .lane-item small { color: #b7c8bd; font-size: 15px; }
+      #scene-a .lane-item .dot { width: 13px; height: 13px; border-radius: 50%; background: var(--coral); }
+      #scene-a .lane-item:nth-child(2) .dot { background: var(--amber); }
+      #scene-a .lane-item:nth-child(3) .dot { background: var(--sage); }
+      #scene-a .lane-item:nth-child(4) .dot { background: #84b8d0; }
+      #scene-a .a-footer { position: absolute; left: 86px; bottom: 70px; display: flex; gap: 42px; color: #425149; }
+      #scene-a .a-footer strong { color: var(--ink); }
+
+      /* Alternative B: narrative event river */
+      #scene-b { color: var(--white); }
+      #scene-b .scene-fill { background: var(--night); }
+      #scene-b .b-halo { position: absolute; width: 1000px; height: 1000px; left: 280px; top: -370px; border-radius: 50%; background: radial-gradient(circle, rgba(239,184,102,0.16), rgba(16,24,32,0) 68%); }
+      #scene-b .b-header { position: absolute; left: 90px; top: 76px; right: 90px; display: flex; justify-content: space-between; align-items: end; }
+      #scene-b .b-header .eyebrow { color: var(--amber); }
+      #scene-b .b-header .tag { color: var(--mist); }
+      #scene-b .b-copy { position: absolute; left: 90px; top: 180px; width: 700px; }
+      #scene-b .b-copy .headline { margin: 0 0 26px; }
+      #scene-b .b-copy .headline em { color: var(--amber); font-style: normal; }
+      #scene-b .b-copy .body-copy { max-width: 580px; }
+      #scene-b .b-rail { position: absolute; left: 110px; right: 100px; bottom: 128px; height: 350px; }
+      #scene-b .b-rail-line { position: absolute; left: 62px; right: 62px; top: 160px; height: 3px; background: #43545a; }
+      #scene-b .b-rail-line::after { content: ""; position: absolute; left: 0; top: -4px; width: 28%; height: 11px; border-radius: 20px; background: var(--amber); box-shadow: 240px 0 50px rgba(239,184,102,0.2); }
+      #scene-b .b-node { position: absolute; top: 103px; width: 150px; text-align: center; }
+      #scene-b .b-node:nth-child(2) { left: 0; }
+      #scene-b .b-node:nth-child(3) { left: 275px; }
+      #scene-b .b-node:nth-child(4) { left: 550px; }
+      #scene-b .b-node:nth-child(5) { left: 825px; }
+      #scene-b .b-node:nth-child(6) { right: 0; }
+      #scene-b .b-node-orb { display: grid; place-items: center; width: 118px; height: 118px; margin: 0 auto 18px; border: 3px solid var(--mist); border-radius: 50%; background: var(--night-panel); box-shadow: 0 0 0 13px rgba(217,228,220,0.05); }
+      #scene-b .b-node.active .b-node-orb { border-color: var(--amber); box-shadow: 0 0 0 13px rgba(239,184,102,0.08); }
+      #scene-b .b-node-orb span { font-size: 32px; color: var(--amber); }
+      #scene-b .b-node label { display: block; color: var(--mist); font-size: 17px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; }
+      #scene-b .b-node small { display: block; margin-top: 9px; color: var(--muted); font-size: 16px; }
+      #scene-b .b-status { position: absolute; right: 100px; top: 210px; width: 330px; padding: 22px; border-left: 4px solid var(--amber); background: rgba(26,40,48,0.86); }
+      #scene-b .b-status strong { display: block; margin-bottom: 10px; font-size: 21px; }
+      #scene-b .b-status span { color: #aec0bd; font-size: 18px; }
+      #scene-b .b-terminal { position: absolute; left: 90px; bottom: 48px; color: #6f858a; font-size: 16px; }
+
+      /* Alternative C: agent matrix */
+      #scene-c { color: var(--ink); }
+      #scene-c .scene-fill { background: #e6edf2; }
+      #scene-c .c-noise { position: absolute; inset: 0; opacity: 0.16; background-image: radial-gradient(#3157b7 0.8px, transparent 0.8px); background-size: 18px 18px; }
+      #scene-c .c-header { position: absolute; left: 86px; top: 70px; right: 86px; display: flex; justify-content: space-between; }
+      #scene-c .c-header .eyebrow { color: var(--cobalt); }
+      #scene-c .c-header .tag { color: var(--cobalt); }
+      #scene-c .c-copy { position: absolute; left: 86px; top: 180px; width: 480px; }
+      #scene-c .c-copy .headline { margin: 0 0 24px; color: #132746; }
+      #scene-c .c-copy .headline em { color: var(--cobalt); font-style: normal; }
+      #scene-c .c-copy .body-copy { color: #4e6470; }
+      #scene-c .c-graph { position: absolute; left: 590px; top: 146px; width: 1230px; height: 750px; }
+      #scene-c .c-center { position: absolute; left: 475px; top: 260px; width: 280px; height: 180px; display: grid; place-items: center; text-align: center; border: 4px solid var(--cobalt); border-radius: 32px; background: #f5f8fa; box-shadow: 12px 12px 0 rgba(49,87,183,0.2); }
+      #scene-c .c-center strong { display: block; font-size: 30px; }
+      #scene-c .c-center small { display: block; margin-top: 10px; color: #5b7180; font-size: 17px; letter-spacing: 0.1em; text-transform: uppercase; }
+      #scene-c .c-agent { position: absolute; width: 250px; min-height: 142px; padding: 23px; border: 3px solid currentColor; border-radius: 22px; background: rgba(245,248,250,0.94); }
+      #scene-c .c-agent strong { display: block; margin-bottom: 14px; font-size: 23px; }
+      #scene-c .c-agent small { color: #56707a; font-size: 17px; line-height: 1.3; }
+      #scene-c .c-agent.a1 { left: 0; top: 95px; color: #b65d48; }
+      #scene-c .c-agent.a2 { right: 0; top: 95px; color: #6f58a5; }
+      #scene-c .c-agent.a3 { left: 0; bottom: 95px; color: #2a7d73; }
+      #scene-c .c-agent.a4 { right: 0; bottom: 95px; color: #3157b7; }
+      #scene-c .c-line { position: absolute; height: 3px; transform-origin: left center; background: var(--cobalt); opacity: 0.48; }
+      #scene-c .c-line.l1 { left: 250px; top: 245px; width: 285px; transform: rotate(19deg); }
+      #scene-c .c-line.l2 { left: 755px; top: 245px; width: 285px; transform: rotate(161deg); }
+      #scene-c .c-line.l3 { left: 250px; top: 515px; width: 285px; transform: rotate(-19deg); }
+      #scene-c .c-line.l4 { left: 755px; top: 515px; width: 285px; transform: rotate(-161deg); }
+      #scene-c .c-footer { position: absolute; left: 86px; bottom: 72px; color: #455f6d; }
+      #scene-c .c-footer strong { color: var(--cobalt); }
+
+      .fade-in { opacity: 0; }
+      .slide-left { opacity: 0; }
+      .node-pop { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div data-hf-id="hf-kbh8" id="root" data-composition-id="main" data-start="0" data-duration="15" data-width="1920" data-height="1080">
+      <section data-hf-id="hf-nl5l" id="scene-a" class="clip scene" data-start="0" data-duration="5" data-track-index="0">
+        <div data-hf-id="hf-9fzw" id="scene-a-content" class="scene-content">
+        <div data-hf-id="hf-apxe" class="scene-fill"></div>
+        <div data-hf-id="hf-fdkr" class="a-grid" data-layout-ignore=""></div>
+        <div data-hf-id="hf-x7dc" class="a-orb" data-layout-ignore=""></div>
+        <header data-hf-id="hf-hym3" class="a-header fade-in">
+          <div data-hf-id="hf-mefd" class="eyebrow mono">Alternative 01 / Command center</div>
+          <div data-hf-id="hf-pfh7" class="a-kicker micro mono">For the technical audience<br data-hf-id="hf-x5px">show the system as lanes</div>
+        </header>
+        <div data-hf-id="hf-3e0v" class="a-copy fade-in">
+          <h1 data-hf-id="hf-m5de" class="headline">From story<br data-hf-id="hf-rsrt">to proof.</h1>
+          <p data-hf-id="hf-prt0" class="body-copy">A visual control room for the Jira-to-Playwright pipeline. Responsibility stays visible at every step.</p>
+        </div>
+        <div data-hf-id="hf-k8qd" class="a-board slide-left">
+          <div data-hf-id="hf-zmvn" class="a-board-title"><strong data-hf-id="hf-nfw6" class="mono">QA CONTROL ROOM / LIVE MAP</strong><span data-hf-id="hf-jwxq" class="mono">SCRUM / STORY</span></div>
+          <div data-hf-id="hf-s2ku" class="lane">
+            <div data-hf-id="hf-woxe" class="lane-title mono">Governance lane <span data-hf-id="hf-khjs">human intent</span></div>
+            <div data-hf-id="hf-2dgl" class="lane-items">
+              <div data-hf-id="hf-m3tu" class="lane-item"><div data-hf-id="hf-lu65" class="dot"></div><strong data-hf-id="hf-ndu7">Jira Story</strong><small data-hf-id="hf-nghm">context enters</small></div>
+              <div data-hf-id="hf-rsg6" class="lane-item"><div data-hf-id="hf-ww7l" class="dot"></div><strong data-hf-id="hf-tu2b">Refinement</strong><small data-hf-id="hf-an1i">criteria sharpen</small></div>
+              <div data-hf-id="hf-s6r7" class="lane-item"><div data-hf-id="hf-y34o" class="dot"></div><strong data-hf-id="hf-m8tz">QA Gate</strong><small data-hf-id="hf-cy6c">state changes</small></div>
+              <div data-hf-id="hf-sl28" class="lane-item"><div data-hf-id="hf-xotn" class="dot"></div><strong data-hf-id="hf-mpaq">Done</strong><small data-hf-id="hf-l26v">evidence attached</small></div>
+            </div>
+          </div>
+          <div data-hf-id="hf-ifwy" class="lane">
+            <div data-hf-id="hf-pvyk" class="lane-title mono">Execution lane <span data-hf-id="hf-pzdf">agent work</span></div>
+            <div data-hf-id="hf-mqyh" class="lane-items">
+              <div data-hf-id="hf-psx1" class="lane-item"><div data-hf-id="hf-vpai" class="dot"></div><strong data-hf-id="hf-po6j">Webhook</strong><small data-hf-id="hf-2b7g">signed event</small></div>
+              <div data-hf-id="hf-q782" class="lane-item"><div data-hf-id="hf-vazh" class="dot"></div><strong data-hf-id="hf-nnu4">Discovery</strong><small data-hf-id="hf-ovnw">coverage map</small></div>
+              <div data-hf-id="hf-qlj3" class="lane-item"><div data-hf-id="hf-whwk" class="dot"></div><strong data-hf-id="hf-l96l">Author</strong><small data-hf-id="hf-or8h">missing tests</small></div>
+              <div data-hf-id="hf-qzu4" class="lane-item"><div data-hf-id="hf-w3lj" class="dot"></div><strong data-hf-id="hf-2741">Playwright</strong><small data-hf-id="hf-ze0m">runtime proof</small></div>
+            </div>
+          </div>
+        </div>
+        <div data-hf-id="hf-ex0u" class="a-footer micro mono fade-in"><span data-hf-id="hf-zpy4"><strong data-hf-id="hf-z7ij">STRENGTH</strong> precise boundaries</span><span data-hf-id="hf-7vmz"><strong data-hf-id="hf-anmf">BEST FOR</strong> architecture reviews</span></div>
+        </div>
+      </section>
+
+      <section data-hf-id="hf-0pxj" id="scene-b" class="clip scene" data-start="5" data-duration="5" data-track-index="0">
+        <div data-hf-id="hf-1x1z" id="scene-b-content" class="scene-content">
+        <div data-hf-id="hf-47xi" class="scene-fill"></div>
+        <div data-hf-id="hf-u1j0" class="b-halo" data-layout-ignore=""></div>
+        <header data-hf-id="hf-q582" class="b-header fade-in">
+          <div data-hf-id="hf-9rr6" class="eyebrow mono">Alternative 02 / Event river</div>
+          <div data-hf-id="hf-esnm" class="tag mono">Narrative view</div>
+        </header>
+        <div data-hf-id="hf-8xfq" class="b-copy fade-in">
+          <h1 data-hf-id="hf-h8dj" class="headline">One Story.<br data-hf-id="hf-szow"><em data-hf-id="hf-ebc1">Four trusted beats.</em></h1>
+          <p data-hf-id="hf-w4cq" class="body-copy">Follow the event instead of the components. Each checkpoint turns ambiguity into a stronger artifact.</p>
+        </div>
+        <div data-hf-id="hf-lsoo" class="b-status slide-left">
+          <strong data-hf-id="hf-kl1q" class="mono">CURRENT CHECKPOINT</strong>
+          <span data-hf-id="hf-vpgm">Test Author is producing evidence from the discovery comment.</span>
+        </div>
+        <div data-hf-id="hf-08nz" class="b-rail">
+          <div data-hf-id="hf-51cz" class="b-rail-line" data-layout-ignore=""></div>
+          <div data-hf-id="hf-8q5f" class="b-node node-pop"><div data-hf-id="hf-ltr7" class="b-node-orb"><span data-hf-id="hf-p81i">01</span></div><label data-hf-id="hf-hfib">Created</label><small data-hf-id="hf-zuhq">refine context</small></div>
+          <div data-hf-id="hf-c31f" class="b-node node-pop"><div data-hf-id="hf-nw83" class="b-node-orb"><span data-hf-id="hf-pmcj">02</span></div><label data-hf-id="hf-0gql">In progress</label><small data-hf-id="hf-9b4b">find coverage</small></div>
+          <div data-hf-id="hf-hrrj" class="b-node node-pop active"><div data-hf-id="hf-nhx2" class="b-node-orb"><span data-hf-id="hf-q0nk">03</span></div><label data-hf-id="hf-9kwy">QA automation</label><small data-hf-id="hf-h4ze">author tests</small></div>
+          <div data-hf-id="hf-boqe" class="b-node node-pop"><div data-hf-id="hf-n3m1" class="b-node-orb"><span data-hf-id="hf-n8id">04</span></div><label data-hf-id="hf-aeos">Evidence</label><small data-hf-id="hf-5iko">run Playwright</small></div>
+          <div data-hf-id="hf-bafd" class="b-node node-pop"><div data-hf-id="hf-mpb0" class="b-node-orb"><span data-hf-id="hf-nmte">05</span></div><label data-hf-id="hf-w3bd">Done</label><small data-hf-id="hf-w4on">close the loop</small></div>
+        </div>
+        <div data-hf-id="hf-qvqt" class="b-terminal mono fade-in">event_id: deduplicated // queue: serialized per issue // signature: verified</div>
+        </div>
+      </section>
+
+      <section data-hf-id="hf-w4xe" id="scene-c" class="clip scene" data-start="10" data-duration="5" data-track-index="0">
+        <div data-hf-id="hf-em2u" id="scene-c-content" class="scene-content">
+        <div data-hf-id="hf-4m8j" class="scene-fill"></div>
+        <div data-hf-id="hf-njsn" class="c-noise" data-layout-ignore=""></div>
+        <header data-hf-id="hf-m8yl" class="c-header fade-in">
+          <div data-hf-id="hf-io63" class="eyebrow mono">Alternative 03 / Agent matrix</div>
+          <div data-hf-id="hf-72r9" class="tag mono">Responsibility map</div>
+        </header>
+        <div data-hf-id="hf-4tul" class="c-copy fade-in">
+          <h1 data-hf-id="hf-2qmp" class="headline">Autonomy<br data-hf-id="hf-sldv">needs <em data-hf-id="hf-fxjb">edges.</em></h1>
+          <p data-hf-id="hf-gecc" class="body-copy">Three agents, one issue, explicit contracts. The system scales by making every boundary observable.</p>
+        </div>
+        <div data-hf-id="hf-bue0" class="c-graph">
+          <div data-hf-id="hf-ck8q" class="c-line l1" data-layout-ignore=""></div><div data-hf-id="hf-kejl" class="c-line l2" data-layout-ignore=""></div><div data-hf-id="hf-2evw" class="c-line l3" data-layout-ignore=""></div><div data-hf-id="hf-lxez" class="c-line l4" data-layout-ignore=""></div>
+          <div data-hf-id="hf-1vz6" class="c-center slide-left"><strong data-hf-id="hf-yb55">SCRUM STORY</strong><small data-hf-id="hf-be7m">shared source of truth</small></div>
+          <div data-hf-id="hf-98bf" class="c-agent a1 node-pop"><strong data-hf-id="hf-yi4q">Refinement Bot</strong><small data-hf-id="hf-r5ew">makes the story precise</small></div>
+          <div data-hf-id="hf-yvde" class="c-agent a2 node-pop"><strong data-hf-id="hf-b0sp">Discovery Bot</strong><small data-hf-id="hf-z92v">maps missing coverage</small></div>
+          <div data-hf-id="hf-5ggp" class="c-agent a3 node-pop"><strong data-hf-id="hf-wi6g">Test Author Bot</strong><small data-hf-id="hf-9ne7">ships executable proof</small></div>
+          <div data-hf-id="hf-g0vc" class="c-agent a4 node-pop"><strong data-hf-id="hf-vfrp">Playwright</strong><small data-hf-id="hf-uw7h">turns behavior into evidence</small></div>
+        </div>
+        <div data-hf-id="hf-e3v5" class="c-footer micro mono fade-in"><strong data-hf-id="hf-kico">DESIGN PRINCIPLE</strong> bounded agents / observable outcomes / reversible automation</div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      function showScene(selector, start, duration, variant) {
+        const scene = document.querySelector(selector);
+        const items = scene.querySelectorAll(".fade-in, .slide-left, .node-pop");
+        const content = scene.querySelector(".scene-content");
+        tl.set(content, { autoAlpha: 1 }, start);
+        if (variant === "a") {
+          tl.fromTo(scene.querySelector(".a-header"), { x: -34, opacity: 0 }, { x: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, start + 0.15);
+          tl.fromTo(scene.querySelector(".a-copy"), { y: 34, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, start + 0.28);
+          tl.fromTo(scene.querySelector(".a-board"), { x: 70, opacity: 0 }, { x: 0, opacity: 1, duration: 0.85, ease: "back.out(1.3)" }, start + 0.35);
+          tl.fromTo(scene.querySelectorAll(".lane-item"), { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.09, ease: "power2.out" }, start + 0.85);
+          tl.fromTo(scene.querySelector(".a-footer"), { opacity: 0 }, { opacity: 1, duration: 0.4 }, start + 1.5);
+          tl.fromTo(scene.querySelector(".a-orb"), { scale: 0.94 }, { scale: 1.06, duration: 0.9, repeat: 4, yoyo: true, ease: "sine.inOut" }, start + 0.1);
+        }
+        if (variant === "b") {
+          tl.fromTo(scene.querySelector(".b-header"), { y: -26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, start + 0.15);
+          tl.fromTo(scene.querySelector(".b-copy"), { x: -42, opacity: 0 }, { x: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, start + 0.28);
+          tl.fromTo(scene.querySelector(".b-status"), { x: 42, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, ease: "back.out(1.2)" }, start + 0.55);
+          tl.fromTo(scene.querySelectorAll(".b-node"), { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.55, stagger: 0.14, ease: "back.out(1.6)" }, start + 0.55);
+          tl.fromTo(scene.querySelector(".b-terminal"), { opacity: 0 }, { opacity: 1, duration: 0.45 }, start + 1.5);
+          tl.fromTo(scene.querySelector(".b-halo"), { scale: 0.96 }, { scale: 1.05, duration: 1, repeat: 3, yoyo: true, ease: "sine.inOut" }, start + 0.1);
+        }
+        if (variant === "c") {
+          tl.fromTo(scene.querySelector(".c-header"), { x: -28, opacity: 0 }, { x: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, start + 0.15);
+          tl.fromTo(scene.querySelector(".c-copy"), { y: 34, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, start + 0.3);
+          tl.fromTo(scene.querySelector(".c-center"), { scale: 0.84, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.7, ease: "back.out(1.35)" }, start + 0.45);
+          tl.fromTo(scene.querySelectorAll(".c-agent"), { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.13, ease: "power2.out" }, start + 0.7);
+          tl.fromTo(scene.querySelectorAll(".c-line"), { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 0.48, duration: 0.65, stagger: 0.1, ease: "power2.inOut" }, start + 0.75);
+          tl.fromTo(scene.querySelector(".c-footer"), { opacity: 0 }, { opacity: 1, duration: 0.45 }, start + 1.55);
+          tl.fromTo(scene.querySelector(".c-noise"), { x: -12 }, { x: 12, duration: 0.95, repeat: 4, yoyo: true, ease: "sine.inOut" }, start + 0.1);
+          tl.fromTo(scene.querySelector(".c-center"), { scale: 1 }, { scale: 1.025, duration: 0.75, repeat: 4, yoyo: true, ease: "sine.inOut" }, start + 1.2);
+        }
+      }
+
+      showScene("#scene-a", 0, 5, "a");
+      showScene("#scene-b", 5, 5, "b");
+      showScene("#scene-c", 10, 5, "c");
+      tl.to("#scene-a-content", { autoAlpha: 0, duration: 0.24 }, 4.76);
+      tl.set("#scene-a-content", { autoAlpha: 0 }, 5);
+      tl.to("#scene-b-content", { autoAlpha: 0, duration: 0.24 }, 9.76);
+      tl.set("#scene-b-content", { autoAlpha: 0 }, 10);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

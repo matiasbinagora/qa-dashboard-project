@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/06-identidades.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/06-identidades.html",
+  "specification": {
+    "sha256": "2a5108c88859314a6b2322fcc7570de5190d1d2147699fe0333d1f923b46e236",
+    "bytes": 2196
+  },
+  "artifact": {
+    "sha256": "cb79770a556becbae8ab5de20ef97163476e48666d60cfe62d670467c0532d00",
+    "bytes": 799364
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}

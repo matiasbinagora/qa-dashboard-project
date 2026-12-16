@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/test-results
 
 # next.js
 /.next/
@@ -32,6 +33,14 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+!/.envrc
+/.direnv/
+/old/agent-inventory-*.json
+
+# Docker Desktop user-specific MCP connection files
+.vscode/mcp.json
+.claude/
 
 # vercel
 .vercel
@@ -39,3 +48,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local Git worktrees
+/.worktrees/
+
+# Local recovery data and nested build outputs
+/.phase1-local/
+node_modules/
+.next/
+test-results/
+playwright-report/
+.thumbnails/

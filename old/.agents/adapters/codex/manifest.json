@@ -1,0 +1,29 @@
+[
+  {
+    "name": "local-qa-test-discovery",
+    "source": "/Users/matiasbinagora/Projects/qa-dashboard-project/.agents/agents/local-qa-test-discovery.md",
+    "source_sha256": "11bded070f828eb896797c17b44a5aa83890520016a7460ad51d58feb896001d",
+    "model": null,
+    "codex_model": null,
+    "sandbox": "read-only",
+    "delegation": "inherit"
+  },
+  {
+    "name": "local-story-refiner",
+    "source": "/Users/matiasbinagora/Projects/qa-dashboard-project/.agents/agents/local-story-refiner.md",
+    "source_sha256": "42be82cd6c1cb1d456f05ea196dc1239dc6b088eaab2106e2b59c78b651719e4",
+    "model": null,
+    "codex_model": null,
+    "sandbox": "read-only",
+    "delegation": "inherit"
+  },
+  {
+    "name": "local-test-author",
+    "source": "/Users/matiasbinagora/Projects/qa-dashboard-project/.agents/agents/local-test-author.md",
+    "source_sha256": "dd406f22e25120d7c36872317ddd3cca6a6f989cdebf7458e17eb969c99f9d2e",
+    "model": null,
+    "codex_model": null,
+    "sandbox": "inherit",
+    "delegation": "inherit"
+  }
+]

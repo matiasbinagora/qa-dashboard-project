@@ -1,0 +1,68 @@
+[
+  {
+    "diagram_type": "architecture",
+    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/01-arquitectura.html",
+    "specification_sha256": "45c29dfbd9d5560912af92db4874a56bbb67533666473c365db279435900ae13",
+    "artifact_sha256": "f48a10db2ffb3b76d8589bf805f3452bbb14ab043e2f30144f177acfc5dfbfa3",
+    "validation": "9/9 showcase, 0 errors, 0 warnings",
+    "browser_evidence": "passed",
+    "visual_review": "passed",
+    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
+    "correction_rounds": 0
+  },
+  {
+    "diagram_type": "lifecycle",
+    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/02-estados.html",
+    "specification_sha256": "b75b2e60f34572ba9b615388af281c2167ff0b809071adc8a8ee0af57612bcd9",
+    "artifact_sha256": "4a3f3b43373631ed67875624d034697c8273109088d8d0c40e70003ba3393071",
+    "validation": "9/9 showcase, 0 errors, 0 warnings",
+    "browser_evidence": "passed",
+    "visual_review": "passed",
+    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
+    "correction_rounds": 1
+  },
+  {
+    "diagram_type": "sequence",
+    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/03-secuencia.html",
+    "specification_sha256": "01bbda101aee1e817c8634ae27d9827d0b2e84c5b20ee981a4b3cce3455c3db6",
+    "artifact_sha256": "2bf0362c92abd59b7c3b03ed5ff75e74b45320d821a8947ae70165da9181b62e",
+    "validation": "9/9 showcase, 0 errors, 0 warnings",
+    "browser_evidence": "passed",
+    "visual_review": "passed",
+    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
+    "correction_rounds": 1
+  },
+  {
+    "diagram_type": "workflow",
+    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/04-responsabilidades.html",
+    "specification_sha256": "6b36c1d11c2307002311c9bd811f19e5ea53edd81c296aeb08a7a6ef0cb03b1c",
+    "artifact_sha256": "8b76c5c6762e01ac190c727792cb478cacbde25b207de98fe29c71b941d9ff8a",
+    "validation": "9/9 showcase, 0 errors, 0 warnings",
+    "browser_evidence": "passed",
+    "visual_review": "passed",
+    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
+    "correction_rounds": 0
+  },
+  {
+    "diagram_type": "dataflow",
+    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/05-evidencia.html",
+    "specification_sha256": "207f8a5a188068fcc3bd018e90644fba3a50f764ecfe575c44a789766d152579",
+    "artifact_sha256": "e3219c192aae793b23aaa7b4b6b735fdc85788520a9454e97c16a0b5c2ec8998",
+    "validation": "9/9 showcase, 0 errors, 0 warnings",
+    "browser_evidence": "passed",
+    "visual_review": "passed",
+    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
+    "correction_rounds": 0
+  },
+  {
+    "diagram_type": "architecture",
+    "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/06-identidades.html",
+    "specification_sha256": "2a5108c88859314a6b2322fcc7570de5190d1d2147699fe0333d1f923b46e236",
+    "artifact_sha256": "cb79770a556becbae8ab5de20ef97163476e48666d60cfe62d670467c0532d00",
+    "validation": "9/9 showcase, 0 errors, 0 warnings",
+    "browser_evidence": "passed",
+    "visual_review": "passed",
+    "visual_review_scope": "Capturas dark 1440x900 y light 2048x1320 inspeccionadas; distribución, contraste, etiquetas y flechas. Interacciones y exportaciones no ejercitadas manualmente.",
+    "correction_rounds": 0
+  }
+]

@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "03 · From Webhook to Execution",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      560
+    ],
+    "column_fit": "spread",
+    "locale": "en"
+  },
+  "participants": [
+    {
+      "id": "jira",
+      "type": "external",
+      "label": "Jira",
+      "sublabel": "Emits the event"
+    },
+    {
+      "id": "hook",
+      "type": "security",
+      "label": "Webhook",
+      "sublabel": "Validates HMAC"
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "Orchestrator",
+      "sublabel": "Deduplicates and queues"
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "OpenCode",
+      "sublabel": "Runs the agent"
+    }
+  ],
+  "messages": [
+    {
+      "from": "jira",
+      "to": "hook",
+      "y": 165,
+      "label": "Signed POST",
+      "variant": "emphasis"
+    },
+    {
+      "from": "hook",
+      "to": "queue",
+      "y": 212,
+      "label": "Valid JSON + eventId",
+      "variant": "default"
+    },
+    {
+      "from": "queue",
+      "to": "hook",
+      "y": 259,
+      "label": "Accepted or duplicate event",
+      "variant": "return"
+    },
+    {
+      "from": "hook",
+      "to": "jira",
+      "y": 306,
+      "label": "202 + accepted",
+      "variant": "return"
+    },
+    {
+      "from": "queue",
+      "to": "agent",
+      "y": 365,
+      "label": "After previous issue task: spawn",
+      "variant": "emphasis"
+    },
+    {
+      "from": "agent",
+      "to": "queue",
+      "y": 414,
+      "label": "Process exit code",
+      "variant": "return"
+    },
+    {
+      "from": "queue",
+      "to": "jira",
+      "y": 463,
+      "label": "REST: transition when applicable",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Input Validation",
+      "items": [
+        "Invalid signature: 401. Missing ID: 400.",
+        "Invalid JSON: 400. Duplicate: accepted false."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Queue Scope",
+      "items": [
+        "Only Stories in the configured project are processed.",
+        "202 does not mean the agent has finished."
+      ]
+    }
+  ]
+}

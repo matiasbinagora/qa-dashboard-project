@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QA Dashboard · Piloto de producto y QA
 
-## Getting Started
+El objetivo es seguir una historia de Jira desde el refinamiento hasta las pruebas que demuestran que cumple sus criterios de aceptación. El piloto tendrá tres roles independientes para producto, análisis de cobertura y automatización.
 
-First, run the development server:
+**Estado** — Fase 1 completada. La [demo histórica](old/README.md) está archivada. En la fase 2 construiremos un gestor de tareas y documentaremos sus historias fundacionales. Todavía no hay una aplicación activa ni un paquete para instalar en la raíz.
+
+Consultá el [plan de ejecución](PLAN.md) para ver las fases de Jira, OpenAI Agents SDK, Docker y AWS.
+
+## Preparar el entorno local
+
+Instalá Git, [nvm](https://github.com/nvm-sh/nvm) y [direnv](https://direnv.net/). Activá el [hook de direnv para tu shell](https://direnv.net/docs/hook.html). En zsh se configura una sola vez con `eval "$(direnv hook zsh)"` en `~/.zshrc`.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/matiasbinagora/qa-dashboard-project.git
+cd qa-dashboard-project
+nvm install
+nvm use
+cat .envrc
+direnv allow .
+direnv exec . node --version
+git remote -v
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Al entrar al directorio, direnv selecciona Node 22 según `.nvmrc` y carga `.env` si existe. Al salir restaura el entorno anterior. La fase 1 no requiere credenciales. Mantené los secretos en `.env` local y revisá cualquier cambio en `.envrc` antes de volver a autorizarlo.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Para colaborar, verificá tu identidad con `gh api user --jq .login` y el destino con `gh repo view --json nameWithOwner`. El repositorio canónico es [matiasbinagora/qa-dashboard-project](https://github.com/matiasbinagora/qa-dashboard-project).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Archivo histórico
 
-## Learn More
+El archivo reúne código, configuración de ejemplo, pruebas, agentes, presentaciones, videos y documentación. Las reglas, los mapas de agentes y skills, y la versión de Node permanecen en la raíz. Las instrucciones del README anterior se refieren a la demo histórica.
 
-To learn more about Next.js, take a look at the following resources:
+Los enlaces originales apuntaban a rutas absolutas de la máquina de desarrollo. En el archivo se resuelven dentro de `old/`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Enlace original | Destino original desde la raíz | Destino relativo archivado |
+|---|---|---|
+| `.codex/agents` | `.agents/adapters/codex` | `../.agents/adapters/codex` |
+| `.opencode/agents` | `.agents/agents` | `../.agents/agents` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Recuperación local
 
-## Deploy on Vercel
+El respaldo privado `.phase1-local/` está excluido de Git y Docker. Existe solo en la máquina original. No lo publiques. El archivo `.env` quedó fuera del respaldo y de `old/`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `HEAD`, `status`, `index-list` y `untracked` identifican el estado inicial.
+- `index` y `staged/` conservan el índice original y sus contenidos. `staged.patch` y `unstaged.patch` permiten reproducir las dos capas respecto de la revisión guardada.
+- `working/` conserva los archivos de trabajo, incluidos los que aún no tenían seguimiento. `manifest.json` registra SHA-256 y permisos, o el destino en el caso de enlaces.
+- `originals/` conserva los originales retirados, incluidas dependencias y salidas regenerables.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Para recuperar un archivo sin sobrescribir el árbol actual, copiá su ruta desde `working/` a un destino vacío. Para recuperar la versión preparada usá `staged/`. Por ejemplo, desde la raíz podés comparar ambas versiones con `diff .phase1-local/staged/opencode.json .phase1-local/working/opencode.json`. Los enlaces del respaldo conservan los destinos absolutos originales.

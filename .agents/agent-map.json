@@ -1,0 +1,10 @@
+{
+  "orchestrator": "global-orchestrator",
+  "backend-dev": "global-backend-developer",
+  "frontend-dev": "global-frontend-developer",
+  "code-reviewer": "global-code-reviewer",
+  "functional-reviewer": "global-qa-manual",
+  "qa-test-discovery": "local-qa-test-discovery",
+  "test-author": "local-test-author",
+  "story-refiner": "local-story-refiner"
+}

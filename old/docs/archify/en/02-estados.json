@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "02 · Story Lifecycle",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1020,
+      640
+    ],
+    "locale": "en"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "Jira States"
+    },
+    {
+      "id": "error",
+      "label": "Test Author Process Failure"
+    },
+    {
+      "id": "terminal",
+      "label": "Failed Event Outcome"
+    }
+  ],
+  "states": [
+    {
+      "id": "todo",
+      "type": "start",
+      "label": "To Do",
+      "sublabel": "Refine on creation",
+      "lane": "main",
+      "col": 0,
+      "step": "01"
+    },
+    {
+      "id": "progress",
+      "type": "active",
+      "label": "In Progress",
+      "sublabel": "Runs QA Discovery",
+      "lane": "main",
+      "col": 1,
+      "step": "02"
+    },
+    {
+      "id": "automation",
+      "type": "active",
+      "label": "QA AUTOMATION",
+      "sublabel": "Runs Test Author",
+      "lane": "main",
+      "col": 3,
+      "step": "03"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "Done",
+      "sublabel": "Transition requested",
+      "lane": "main",
+      "col": 4,
+      "step": "04"
+    },
+    {
+      "id": "stays",
+      "type": "waiting",
+      "label": "No Transition",
+      "sublabel": "Status preserved",
+      "lane": "error",
+      "col": 1
+    },
+    {
+      "id": "logged",
+      "type": "failure",
+      "label": "Error Logged",
+      "sublabel": "No retry",
+      "lane": "terminal",
+      "col": 1
+    }
+  ],
+  "transitions": [
+    {
+      "from": "todo",
+      "to": "progress",
+      "label": "Manual change",
+      "labelDy": 65
+    },
+    {
+      "from": "progress",
+      "to": "automation",
+      "label": "Discovery: exit 0",
+      "labelDy": 28
+    },
+    {
+      "from": "automation",
+      "to": "done",
+      "label": "Author: exit 0",
+      "labelDy": 65
+    },
+    {
+      "from": "automation",
+      "to": "stays",
+      "label": "exit != 0",
+      "variant": "security",
+      "labelDy": 40
+    },
+    {
+      "from": "stays",
+      "to": "logged",
+      "label": "console.error",
+      "variant": "security",
+      "labelDy": 40
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Agent Triggers",
+      "items": [
+        "Creating a Story triggers refinement.",
+        "Status changes trigger Discovery or Author."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Current Transition Condition",
+      "items": [
+        "OpenCode must finish with exit code 0.",
+        "The orchestrator does not check the Playwright report."
+      ]
+    }
+  ]
+}

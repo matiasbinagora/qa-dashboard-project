@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arquitectura técnica · QA Control Room",
+    "quality_profile": "showcase",
+    "viewBox": [1240, 760]
+  },
+  "components": [
+    {
+      "id": "jira",
+      "type": "external",
+      "label": "Jira SCRUM",
+      "sublabel": "Stories y cambios de estado",
+      "pos": [70, 70],
+      "size": [210, 86]
+    },
+    {
+      "id": "ngrok",
+      "type": "cloud",
+      "label": "ngrok",
+      "sublabel": "Túnel HTTPS de la demo",
+      "pos": [360, 70],
+      "size": [210, 86]
+    },
+    {
+      "id": "webhook",
+      "type": "backend",
+      "label": "Next.js Webhook",
+      "sublabel": "POST /api/jira/webhook",
+      "pos": [650, 70],
+      "size": [210, 86]
+    },
+    {
+      "id": "hmac",
+      "type": "security",
+      "label": "HMAC + event ID",
+      "sublabel": "Firma y deduplicación",
+      "pos": [940, 70],
+      "size": [210, 86]
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "Cola por issue",
+      "sublabel": "Ordena eventos en memoria",
+      "pos": [940, 300],
+      "size": [210, 86]
+    },
+    {
+      "id": "orchestrator",
+      "type": "backend",
+      "label": "Orquestador",
+      "sublabel": "Filtra Story / SCRUM y enruta",
+      "pos": [650, 300],
+      "size": [210, 86]
+    },
+    {
+      "id": "opencode",
+      "type": "backend",
+      "label": "OpenCode",
+      "sublabel": "Proceso hijo por evento",
+      "pos": [360, 300],
+      "size": [210, 86]
+    },
+    {
+      "id": "agents",
+      "type": "backend",
+      "label": "Agentes QA",
+      "sublabel": "Refine · Discovery · Author",
+      "pos": [70, 300],
+      "size": [210, 86]
+    },
+    {
+      "id": "playwright",
+      "type": "backend",
+      "label": "Playwright",
+      "sublabel": "Specs y ejecución en e2e/",
+      "pos": [70, 530],
+      "size": [210, 86]
+    },
+    {
+      "id": "jira_rest",
+      "type": "security",
+      "label": "Jira REST + bot",
+      "sublabel": "Comentarios y transiciones",
+      "pos": [650, 530],
+      "size": [210, 86]
+    }
+  ],
+  "connections": [
+    { "from": "jira", "to": "ngrok", "label": "POST firmado", "labelAt": [320, 175] },
+    { "from": "ngrok", "to": "webhook", "label": "HTTPS local" },
+    { "from": "webhook", "to": "hmac", "label": "Validar payload" },
+    { "from": "hmac", "to": "queue", "label": "Evento nuevo", "labelDy": 24 },
+    { "from": "queue", "to": "orchestrator", "label": "Una tarea por issue", "labelDy": 100 },
+    { "from": "orchestrator", "to": "opencode", "label": "spawn --agent" },
+    { "from": "opencode", "to": "agents", "label": "Prompt + Jira key", "labelDy": -30 },
+    { "from": "agents", "to": "playwright", "label": "Test Author ejecuta", "labelDy": 24 },
+    { "from": "agents", "to": "jira_rest", "label": "Escritura con rol bot", "labelDy": 24 },
+    {
+      "from": "jira_rest",
+      "to": "jira",
+      "label": "Comentario / transición",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "right",
+      "route": "orthogonal-h",
+      "via": [[1170, 573], [1190, 573], [1190, 40], [300, 40], [300, 113]],
+      "labelAt": [1180, 450]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Entrada controlada",
+      "items": [
+        "El webhook exige HMAC válido y un identificador Atlassian.",
+        "Los eventos repetidos se aceptan sin volver a ejecutar la tarea."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Ejecución serializada",
+      "items": [
+        "Cada issue mantiene una promesa en la cola en memoria.",
+        "OpenCode corre el agente asignado como proceso hijo."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Evidencia y transición",
+      "items": [
+        "Test Author crea y ejecuta los specs faltantes.",
+        "El orquestador intenta avanzar Jira según el código de salida."
+      ]
+    }
+  ]
+}

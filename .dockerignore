@@ -1,0 +1,11 @@
+old
+.phase1-local
+.worktrees
+.git
+.direnv
+**/.env*
+**/*.pem
+**/node_modules
+**/.next
+**/test-results
+**/playwright-report

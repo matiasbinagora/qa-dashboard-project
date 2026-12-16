@@ -1,0 +1,146 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "04 · Contratos de los tres agentes",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    {
+      "id": "refine",
+      "label": "Refinement Bot"
+    },
+    {
+      "id": "discover",
+      "label": "QA Discovery Bot"
+    },
+    {
+      "id": "author",
+      "label": "Test Author Bot"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "context",
+      "lane": "refine",
+      "col": 0,
+      "type": "external",
+      "label": "Leer Story",
+      "sublabel": "Descripción y comentarios",
+      "width": 165
+    },
+    {
+      "id": "refined",
+      "lane": "refine",
+      "col": 1,
+      "type": "backend",
+      "label": "Refinar",
+      "sublabel": "Descripción y comentario",
+      "width": 165
+    },
+    {
+      "id": "inspect",
+      "lane": "discover",
+      "col": 1,
+      "type": "backend",
+      "label": "Leer cobertura",
+      "sublabel": "Criterios y e2e/",
+      "width": 165
+    },
+    {
+      "id": "gaps",
+      "lane": "discover",
+      "col": 2,
+      "type": "messagebus",
+      "label": "Comentar gaps",
+      "sublabel": "Escenarios sin automatizar",
+      "width": 165
+    },
+    {
+      "id": "write",
+      "lane": "author",
+      "col": 2,
+      "type": "backend",
+      "label": "Escribir tests",
+      "sublabel": "Solo los faltantes",
+      "width": 165
+    },
+    {
+      "id": "run",
+      "lane": "author",
+      "col": 3,
+      "type": "backend",
+      "label": "Ejecutar",
+      "sublabel": "Playwright",
+      "width": 165
+    },
+    {
+      "id": "report",
+      "lane": "author",
+      "col": 4,
+      "type": "external",
+      "label": "Reportar",
+      "sublabel": "Resultados exactos en Jira",
+      "width": 165
+    }
+  ],
+  "mainPath": [
+    "context",
+    "refined",
+    "inspect",
+    "gaps",
+    "write",
+    "run",
+    "report"
+  ],
+  "edges": [
+    {
+      "from": "context",
+      "to": "refined",
+      "label": "Refinamiento"
+    },
+    {
+      "from": "refined",
+      "to": "inspect",
+      "label": "In Progress"
+    },
+    {
+      "from": "inspect",
+      "to": "gaps",
+      "label": "Comparar"
+    },
+    {
+      "from": "gaps",
+      "to": "write",
+      "label": "QA AUTOMATION"
+    },
+    {
+      "from": "write",
+      "to": "run",
+      "label": "Specs"
+    },
+    {
+      "from": "run",
+      "to": "report",
+      "label": "Evidencia"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Límites de responsabilidad",
+      "items": [
+        "Refinement modifica descripción y comentario.",
+        "Discovery comenta cobertura; no edita código."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Autoría y coordinación",
+      "items": [
+        "Test Author escribe tests y reporta resultados.",
+        "El orquestador realiza los cambios de estado."
+      ]
+    }
+  ]
+}

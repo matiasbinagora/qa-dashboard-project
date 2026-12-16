@@ -1,0 +1,12 @@
+{
+  "duration": 15,
+  "assertions": [
+    { "kind": "appearsBy", "selector": "#scene-a .a-copy", "bySec": 1.2 },
+    { "kind": "before", "a": "#scene-a .a-copy", "b": "#scene-a .a-board" },
+    { "kind": "appearsBy", "selector": "#scene-b .b-copy", "bySec": 6.2 },
+    { "kind": "before", "a": "#scene-b .b-copy", "b": "#scene-b .b-status" },
+    { "kind": "appearsBy", "selector": "#scene-c .c-center", "bySec": 11.2 },
+    { "kind": "staysInFrame", "selector": "#scene-c .c-graph" },
+    { "kind": "keepsMoving", "withinSelector": "#root", "maxStaticSec": 1.8 }
+  ]
+}

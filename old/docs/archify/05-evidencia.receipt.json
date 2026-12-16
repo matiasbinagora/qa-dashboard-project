@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "dataflow",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/05-evidencia.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/05-evidencia.html",
+  "specification": {
+    "sha256": "207f8a5a188068fcc3bd018e90644fba3a50f764ecfe575c44a789766d152579",
+    "bytes": 2350
+  },
+  "artifact": {
+    "sha256": "e3219c192aae793b23aaa7b4b6b735fdc85788520a9454e97c16a0b5c2ec8998",
+    "bytes": 801693
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}

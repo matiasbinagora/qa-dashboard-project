@@ -1,0 +1,6 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root { --ink:#18211e; --paper:#f4f6f0; --muted:#6d7771; --line:#d7ddd4; --lime:#d9f36a; --mint:#e7f1e6; --orange:#f49c54; }
+* { box-sizing:border-box; padding:0; margin:0; }
+html { scroll-behavior:smooth; }
+body { min-height:100vh; color:var(--ink); background:var(--paper); font-family:Manrope, sans-serif; -webkit-font-smoothing:antialiased; }
+a { color:inherit; text-decoration:none; }

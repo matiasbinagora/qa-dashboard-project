@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/04-responsabilidades.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/04-responsabilidades.html",
+  "specification": {
+    "sha256": "0ceec72cd80f152325bc2ad32ae383abb85d9880ba50e7317f5009ee76994c41",
+    "bytes": 2833
+  },
+  "artifact": {
+    "sha256": "0f8207d1ba0ff7c1dc0bc2f3ee3b7b38c6e7a27b2765b8d044826de0cf55108a",
+    "bytes": 802924
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "06 · Contexto e identidades de escritura",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "agents",
+      "type": "backend",
+      "label": "Agentes OpenCode",
+      "sublabel": "Contexto y acciones por rol",
+      "pos": [
+        460,
+        60
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "cloud",
+      "label": "Docker MCP",
+      "sublabel": "Perfil default",
+      "pos": [
+        80,
+        285
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "bot",
+      "type": "security",
+      "label": "jira-bot.mjs",
+      "sublabel": "Identidad asignada al agente",
+      "pos": [
+        840,
+        285
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "read",
+      "type": "external",
+      "label": "Contexto Jira",
+      "sublabel": "Cuenta MCP interactiva",
+      "pos": [
+        80,
+        535
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "write",
+      "type": "external",
+      "label": "Escrituras Jira",
+      "sublabel": "Tres identidades bot",
+      "pos": [
+        840,
+        535
+      ],
+      "size": [
+        210,
+        86
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "agents",
+      "to": "mcp",
+      "label": "Lecturas MCP"
+    },
+    {
+      "from": "mcp",
+      "to": "read",
+      "label": "Consulta de issues",
+      "labelDy": 70
+    },
+    {
+      "from": "agents",
+      "to": "bot",
+      "label": "JIRA_BOT_ROLE"
+    },
+    {
+      "from": "bot",
+      "to": "write",
+      "label": "REST autenticado",
+      "labelDy": 70
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Contexto interactivo",
+      "items": [
+        "MCP usa el perfil default de Docker.",
+        "El cloud ID de Jira identifica el sitio."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Escrituras automatizadas",
+      "items": [
+        "Cada rol utiliza sus credenciales dedicadas.",
+        "lib/jira.ts también realiza transiciones REST."
+      ]
+    }
+  ]
+}

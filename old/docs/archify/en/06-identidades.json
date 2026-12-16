@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "06 · Context and Write Identities",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "components": [
+    {
+      "id": "agents",
+      "type": "backend",
+      "label": "OpenCode Agents",
+      "sublabel": "Context and actions per role",
+      "pos": [
+        460,
+        60
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "cloud",
+      "label": "Docker MCP",
+      "sublabel": "default profile",
+      "pos": [
+        80,
+        285
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "bot",
+      "type": "security",
+      "label": "jira-bot.mjs",
+      "sublabel": "Assigned agent identity",
+      "pos": [
+        840,
+        285
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "read",
+      "type": "external",
+      "label": "Jira Context",
+      "sublabel": "Interactive MCP account",
+      "pos": [
+        80,
+        535
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "write",
+      "type": "external",
+      "label": "Jira Writes",
+      "sublabel": "Three bot identities",
+      "pos": [
+        840,
+        535
+      ],
+      "size": [
+        210,
+        86
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "agents",
+      "to": "mcp",
+      "label": "MCP reads"
+    },
+    {
+      "from": "mcp",
+      "to": "read",
+      "label": "Issue queries",
+      "labelDy": 70
+    },
+    {
+      "from": "agents",
+      "to": "bot",
+      "label": "JIRA_BOT_ROLE"
+    },
+    {
+      "from": "bot",
+      "to": "write",
+      "label": "Authenticated REST",
+      "labelDy": 70
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Interactive Context",
+      "items": [
+        "MCP uses the Docker default profile.",
+        "The Jira cloud ID identifies the site."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Automated Writes",
+      "items": [
+        "Each role uses its dedicated credentials.",
+        "lib/jira.ts also performs REST transitions."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/01-arquitectura.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/01-arquitectura.html",
+  "specification": {
+    "sha256": "45c29dfbd9d5560912af92db4874a56bbb67533666473c365db279435900ae13",
+    "bytes": 2798
+  },
+  "artifact": {
+    "sha256": "f48a10db2ffb3b76d8589bf805f3452bbb14ab043e2f30144f177acfc5dfbfa3",
+    "bytes": 801870
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}

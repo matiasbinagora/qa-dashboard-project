@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "01 · Arquitectura de QA Control Room",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "jira",
+      "type": "external",
+      "label": "Jira",
+      "sublabel": "Stories de SCRUM",
+      "pos": [
+        70,
+        80
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "tunnel",
+      "type": "cloud",
+      "label": "ngrok",
+      "sublabel": "Túnel de la demo local",
+      "pos": [
+        460,
+        80
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "hook",
+      "type": "backend",
+      "label": "Webhook Next.js",
+      "sublabel": "POST /api/jira/webhook",
+      "pos": [
+        850,
+        80
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Orquestador",
+      "sublabel": "Deduplica y encola por issue",
+      "pos": [
+        850,
+        310
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "OpenCode",
+      "sublabel": "Ejecuta el agente asignado",
+      "pos": [
+        460,
+        310
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "agents",
+      "type": "backend",
+      "label": "Agentes QA",
+      "sublabel": "Refinar · descubrir · escribir",
+      "pos": [
+        70,
+        310
+      ],
+      "size": [
+        210,
+        86
+      ]
+    },
+    {
+      "id": "tests",
+      "type": "backend",
+      "label": "Playwright",
+      "sublabel": "Specs en e2e/",
+      "pos": [
+        70,
+        540
+      ],
+      "size": [
+        210,
+        86
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "jira",
+      "to": "tunnel",
+      "label": "POST firmado"
+    },
+    {
+      "from": "tunnel",
+      "to": "hook",
+      "label": "HTTP local"
+    },
+    {
+      "from": "hook",
+      "to": "router",
+      "label": "Evento válido",
+      "labelDy": 70
+    },
+    {
+      "from": "router",
+      "to": "runner",
+      "label": "spawn"
+    },
+    {
+      "from": "runner",
+      "to": "agents",
+      "label": "--agent"
+    },
+    {
+      "from": "agents",
+      "to": "tests",
+      "label": "Test Author ejecuta",
+      "labelDy": 70
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Procesamiento local",
+      "items": [
+        "Node.js inicia OpenCode como proceso hijo.",
+        "La cola y los identificadores viven en memoria."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Vuelta a Jira",
+      "items": [
+        "Los bots escriben comentarios mediante REST.",
+        "El orquestador solicita las transiciones."
+      ]
+    }
+  ]
+}

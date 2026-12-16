@@ -1,0 +1,10 @@
+{
+  "duration": 5,
+  "assertions": [
+    { "kind": "appearsBy", "selector": ".copy", "bySec": 1.2 },
+    { "kind": "before", "a": ".copy", "b": ".status" },
+    { "kind": "appearsBy", "selector": ".node:nth-child(5)", "bySec": 1.8 },
+    { "kind": "staysInFrame", "selector": ".rail" },
+    { "kind": "keepsMoving", "withinSelector": "#root", "maxStaticSec": 1.8 }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "05 · Evidence Traceability",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      520
+    ],
+    "locale": "en"
+  },
+  "stages": [
+    {
+      "label": "Source"
+    },
+    {
+      "label": "Refinement"
+    },
+    {
+      "label": "Discovery"
+    },
+    {
+      "label": "Automation"
+    },
+    {
+      "label": "Evidence"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "story",
+      "type": "external",
+      "label": "Story",
+      "sublabel": "Context and comments",
+      "stage": 0,
+      "row": 0
+    },
+    {
+      "id": "criteria",
+      "type": "backend",
+      "label": "Criteria",
+      "sublabel": "Refined description",
+      "stage": 1,
+      "row": 0
+    },
+    {
+      "id": "coverage",
+      "type": "database",
+      "label": "Existing Specs",
+      "sublabel": "Files in e2e/",
+      "stage": 1,
+      "row": 2
+    },
+    {
+      "id": "missing",
+      "type": "messagebus",
+      "label": "Coverage Gaps",
+      "sublabel": "Discovery comment",
+      "stage": 2,
+      "row": 1
+    },
+    {
+      "id": "specs",
+      "type": "database",
+      "label": "New Tests",
+      "sublabel": "Jira key in title",
+      "stage": 3,
+      "row": 1
+    },
+    {
+      "id": "results",
+      "type": "external",
+      "label": "Results in Jira",
+      "sublabel": "Execution report",
+      "stage": 4,
+      "row": 1
+    }
+  ],
+  "flows": [
+    {
+      "from": "story",
+      "to": "criteria",
+      "label": "Context"
+    },
+    {
+      "from": "criteria",
+      "to": "missing",
+      "label": "Criteria"
+    },
+    {
+      "from": "coverage",
+      "to": "missing",
+      "label": "Coverage"
+    },
+    {
+      "from": "missing",
+      "to": "specs",
+      "label": "Scenarios"
+    },
+    {
+      "from": "specs",
+      "to": "results",
+      "label": "Playwright"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Linked to the Story",
+      "items": [
+        "Every generated test includes its Jira key.",
+        "Discovery compares criteria against specs."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Evidence Scope",
+      "items": [
+        "Results are reported in comments.",
+        "The current dashboard contains demo data."
+      ]
+    }
+  ]
+}

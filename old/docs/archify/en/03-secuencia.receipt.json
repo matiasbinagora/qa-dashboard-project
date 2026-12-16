@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/03-secuencia.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/en/03-secuencia.html",
+  "specification": {
+    "sha256": "8cf7e961839848fe27f3b106f88c0009280107c2d47e14ca3e5b9d66f546ef9a",
+    "bytes": 2193
+  },
+  "artifact": {
+    "sha256": "e39d0f8c3e5198533a757343acaf3ac51a12698eea419f340ab34783bf036c63",
+    "bytes": 800238
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}

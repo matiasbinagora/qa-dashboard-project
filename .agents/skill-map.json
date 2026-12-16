@@ -1,0 +1,7 @@
+{
+  "playwright-dev": "playwright-dev",
+  "playwright-test-results": "playwright-test-results",
+  "tdd": "tdd",
+  "to-tickets": "to-tickets",
+  "triage": "triage"
+}

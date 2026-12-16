@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/02-estados.json",
+  "output": "/Users/matiasbinagora/Projects/qa-dashboard-project/docs/archify/02-estados.html",
+  "specification": {
+    "sha256": "b75b2e60f34572ba9b615388af281c2167ff0b809071adc8a8ee0af57612bcd9",
+    "bytes": 2635
+  },
+  "artifact": {
+    "sha256": "4a3f3b43373631ed67875624d034697c8273109088d8d0c40e70003ba3393071",
+    "bytes": 802210
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}
