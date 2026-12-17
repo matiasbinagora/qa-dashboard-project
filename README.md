@@ -17,7 +17,7 @@ Create a task with a title and category, then use the pencil icon to edit it. Se
 
 **Try a test scenario.** With the sample data loaded, select **Open** and search for `dashboard`. Complete **Review the new dashboard designs**. It should disappear from the open list. Switch to **Completed** to find it again and reopen it.
 
-**Phase 2 is complete.** See the [four founding Stories and test results](FOUNDATION.md), [local run instructions](#run-daymark), and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
+**Phase 3** — The [four founding Stories](FOUNDATION.md) are in Done. The [local webhook](#jira-pilot) classifies signed events. Jira administrator confirmation of the remote webhook filter is pending. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
 
 ## Local setup
 
@@ -71,6 +71,31 @@ npm run test:e2e
 ```
 
 To preview the production build with demo data, start the demo database and run `npm start` with port 3000 free.
+
+## Jira pilot
+
+The SCRUM board uses **To Do → In Progress → QA AUTOMATION → Done**. The four historical Stories went directly to Done after verification to avoid simulating development events.
+
+To audit the import, set `JIRA_URL`, `JIRA_PROJECT_KEY=SCRUM`, `JIRA_REFINEMENT_BOT_EMAIL`, and `JIRA_REFINEMENT_BOT_API_TOKEN` in your private `.env`. Use the dedicated bot account. Never commit credentials.
+
+```bash
+nvm use
+node --env-file=.env scripts/import-foundation.mjs
+```
+
+The default run is read-only. The original import used `--apply` after confirming that the previous tunnel was offline. The script searches by source label and summary marker before creating a Story. It stops if a recorded Jira key is missing or conflicts with the search result. Run only one importer at a time. It never comments on or transitions existing Stories.
+
+### Webhook configuration
+
+In Jira administration, edit **QA Dashboard Agent Workflow**. Use **Issue created** and **Issue updated** with the following JQL.
+
+```jql
+project = SCRUM AND issuetype = Story AND labels = "agent-pilot" AND labels NOT IN ("foundation")
+```
+
+Keep the old tunnel offline. Before enabling delivery, point the webhook at a controlled HTTPS endpoint ending in `/api/jira/webhook`. Set the same secret in Jira and the receiver's `JIRA_WEBHOOK_SECRET`. Restart the receiver after changing its environment.
+
+The phase 3 route verifies the signature and delivery ID, then reports eligibility without dispatching agents or writing to Jira. A `foundation` label overrides `agent-pilot`. HTTP 200 indicates classification only. Persistent deduplication and execution are future work. Run `npm test` to verify the filter using signed fixtures.
 
 ## Historical archive
 

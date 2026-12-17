@@ -1,6 +1,6 @@
 # Product and QA pilot with Jira, OpenAI, and AWS
 
-**December 16, 2026** — Phases 1 and 2 are complete. Phase 3 is pending.
+**December 17, 2026** — Phases 1 and 2 are complete. Phase 3 has four verified historical Stories and a local filter. The Jira-side webhook filter still needs administrator confirmation.
 
 The pilot should demonstrate that a team can refine, implement, and verify a new Story with reproducible evidence even when the developer’s Mac is offline. A person implements the feature. Three agents handle product analysis and QA.
 
@@ -33,10 +33,11 @@ Daymark uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. The [found
 
 ## 3. Configure the SCRUM backlog
 
-- [ ] Verify states, transitions, and permissions for `To Do → In Progress → QA AUTOMATION → Done`. Preserve existing Stories. Disconnect the legacy receiver from the pilot before importing.
-- [ ] Create four Stories with the `foundation` label at creation time. Search by source reference first to avoid duplicates. Identify them as documentation of prior work. Preserve actual dates and authorship.
-- [ ] Link real keys, commits, and tests. Update titles with `[SCRUM-…]`, run the suites, and record evidence before moving to Done. Use bot credentials for automated writes.
-- [ ] Restrict the webhook to SCRUM Stories labeled `agent-pilot`. Exclude `foundation` at the receiver as well. Test filtering with simulated events.
+- [x] Verify states, transitions, and permissions for `To Do → In Progress → QA AUTOMATION → Done`. Preserve existing Stories. Verify that the legacy tunnel is offline before importing.
+- [x] Create four Stories with the `foundation` label at creation time. Search by source reference first to avoid duplicates. Identify them as documentation of prior work. Preserve actual dates and authorship.
+- [x] Link real keys, commits, and tests. Update titles with `[SCRUM-…]`, run the suites, and record evidence before moving to Done. Use bot credentials for automated writes.
+- [x] Restrict the receiver to SCRUM Stories labeled `agent-pilot`. Exclude `foundation` and test filtering with simulated events.
+- [ ] Apply and verify the [Jira webhook filter](README.md#webhook-configuration) with an administrator. The three bot identities lack global administration permission.
 
 **Exit criteria** — Four traceable Stories. Repeating the import creates no duplicates and triggers no agents.
 

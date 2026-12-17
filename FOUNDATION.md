@@ -1,6 +1,15 @@
 # Task manager · Founding Stories
 
-These local references precede implementation. Phase 3 will assign Jira keys and mark the Stories as historical work. The pilot uses a single shared list with synthetic data. Priority filtering belongs to the later demo.
+The F references predate implementation. The four Jira Stories document existing work. Their creation dates reflect the import, and Git preserves the original authorship and implementation dates.
+
+| Source | Jira key | Source label |
+|---|---|---|
+| F01 | SCRUM-10 | daymark-f01 |
+| F02 | SCRUM-11 | daymark-f02 |
+| F03 | SCRUM-12 | daymark-f03 |
+| F04 | SCRUM-13 | daymark-f04 |
+
+All four Stories carry the `foundation` label. The pilot uses a single shared list with synthetic data. Priority filtering belongs to the later demo.
 
 ## F01 · Create a task
 
@@ -32,9 +41,15 @@ As a team member, I want to focus on unfinished work or review what I have compl
 - Given an active filter, when a task stops matching, then it leaves the view and the counts update.
 - Given a filter with no matches, when I view it, then an empty state appears and I can return to All.
 
-## Verification record
+## Jira import and verification
 
-On December 16, 2026, revision `accdcdb5fef153424b7ec35fff0e92173bb4b0de` passed a clean npm install, lint, type checking, and a production build with Node 22.23.2. All 15 test executions passed. These are local results with synthetic data. Jira import is pending.
+On December 17, 2026, the refinement bot created SCRUM-10 through SCRUM-13. Each Story references its original code revision and acceptance criteria. The test author bot recorded the results before transitioning each Story directly to Done. Each has one evidence comment. Two subsequent import runs found the existing keys without creating duplicates.
+
+The rerun with Jira keys passed all 15 application checks listed below and three additional [webhook checks](tests/unit/webhook.test.ts). The signed receiver simulation excluded historical events, including events labeled both `foundation` and `agent-pilot`. No remote delivery was tested.
+
+## Phase 2 verification record
+
+On December 16, 2026, revision `accdcdb5fef153424b7ec35fff0e92173bb4b0de` passed a clean npm install, lint, type checking, and a production build with Node 22.23.2. All 15 test executions passed. These are local results with synthetic data. This baseline predates the Jira import.
 
 | Story | Implementation | Unit | PostgreSQL | Chromium desktop and mobile |
 |---|---|---|---|---|
