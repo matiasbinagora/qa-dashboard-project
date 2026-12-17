@@ -17,7 +17,9 @@ Create a task with a title and category, then use the pencil icon to edit it. Se
 
 **Try a test scenario.** With the sample data loaded, select **Open** and search for `dashboard`. Complete **Review the new dashboard designs**. It should disappear from the open list. Switch to **Completed** to find it again and reopen it.
 
-**Phase 4 runs locally.** The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
+**Phase 5 is in progress.** The [Docker Compose pilot](agents/PILOT.md) exercises signed deliveries, retries and isolated checks. See [model setup](agents/PILOT.md#configure-the-live-model) for the separate live run.
+
+The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
 
 The [four founding Stories](FOUNDATION.md) are in Done. The [Jira webhook filter](#webhook-configuration) is saved and the local receiver classifies signed test events. Live delivery is scheduled for phase 5. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
 
@@ -97,7 +99,7 @@ project = SCRUM AND issuetype = Story AND labels = "agent-pilot" AND labels NOT 
 
 Keep the webhook disabled and the old tunnel offline. In phase 5, point the webhook at a controlled HTTPS endpoint ending in `/api/jira/webhook` before enabling it. Verify that the receiver accepts a real Jira signature using `JIRA_WEBHOOK_SECRET`. Jira already has a secret configured.
 
-The phase 3 route verifies the signature and delivery ID, then reports eligibility without dispatching agents or writing to Jira. A `foundation` label overrides `agent-pilot`. HTTP 200 indicates classification only. Persistent deduplication and execution are future work. Run `npm test` to verify the filter using signed fixtures.
+The default receiver only classifies signed events. In pilot mode it returns HTTP 202 after persisting an eligible job. Duplicates and ignored events return HTTP 200. A `foundation` label overrides `agent-pilot`. Run `npm test` to verify the filter and `npm run pilot:verify` with the pilot stack running to exercise the queue.
 
 ## Historical archive
 

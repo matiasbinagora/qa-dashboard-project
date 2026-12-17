@@ -1,0 +1,49 @@
+name: daymark-pilot
+x-runtime: &runtime
+  image: daymark-pilot:local
+  build:
+    context: .
+    dockerfile: agents/Pilot.Dockerfile
+  depends_on:
+    queue:
+      condition: service_healthy
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+services:
+  queue:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: daymark
+      POSTGRES_DB: daymark
+      POSTGRES_PASSWORD: local-demo
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./agents/pilot.sql:/docker-entrypoint-initdb.d/pilot.sql:ro
+    ports: ["127.0.0.1:55434:5432"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U daymark -d daymark -h 127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  web:
+    <<: *runtime
+    ports: ["127.0.0.1:3218:3000"]
+    environment:
+      DAYMARK_DB_HOST: queue
+      PILOT_DB_HOST: queue
+      PILOT_MODE: fixture
+      PILOT_BOT_IDS: fixture-product,fixture-qa,fixture-automation
+      JIRA_WEBHOOK_SECRET: fixture-local-only
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  worker:
+    <<: *runtime
+    command: ["node_modules/.bin/tsx","agents/fixture-worker.ts"]
+    restart: on-failure
+    deploy:
+      replicas: 2
+volumes:
+  data:

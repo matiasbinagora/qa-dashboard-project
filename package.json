@@ -14,7 +14,12 @@
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:e2e": "playwright test",
-    "agents:demo": "tsx agents/demo.ts"
+    "agents:demo": "tsx agents/demo.ts",
+    "pilot:up": "docker compose -f compose.pilot.yaml up --build -d --wait",
+    "pilot:verify": "tsx agents/verify-pilot.ts",
+    "pilot:down": "docker compose -f compose.pilot.yaml down",
+    "pilot:live": "node --env-file=.env --import tsx agents/live.ts",
+    "pilot:config": "node --env-file=.env scripts/check-model.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.6",

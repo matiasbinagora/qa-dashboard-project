@@ -42,7 +42,7 @@ This invokes the [experimental Codex tool](https://openai.github.io/openai-agent
 
 [workflow.ts](workflow.ts) defines the trusted adapter interface. [runtime.ts](runtime.ts) can run one job per read-only model container. Supply `OPENAI_MODEL` and `OPENAI_API_KEY` through the host environment for live inference. Optional `USE_CODEX=1` makes the read-only review tool available exclusively to Automation. A live run sends Story text and, for QA and Automation, selected code to the provider. SDK tracing is disabled. Keep secrets out of Story text and source files.
 
-The model worker has no Jira or GitHub credentials. The future Jira adapter must use the corresponding refinement, QA or test author bot for each write. Only the orchestrator can request Done. The phase 3 webhook still classifies events only. Queueing, persistent deduplication, live Jira and GitHub adapters, and a live model run belong to phase 5.
+The model worker has no Jira or GitHub credentials. The [phase 5 pilot](PILOT.md) uses the corresponding refinement, QA or test author bot for each write. Only the orchestrator can request Done. The default receiver classifies events. The Compose pilot enables durable queueing and deduplication.
 
 ## Review and closure
 
