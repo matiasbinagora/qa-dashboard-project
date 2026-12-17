@@ -142,6 +142,28 @@ export async function jiraPilot() {
           return;
         await api(role, path + "/comment", "POST", { body: document(message + "\n" + marker) });
       },
+      async done(expectedDescription: string) {
+        const result = z
+          .object({
+            transitions: z.array(
+              z.object({
+                id: z.string(),
+                to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }) }),
+              }),
+            ),
+          })
+          .parse(await api("qa", path + "/transitions"));
+        const current = await story();
+        if (current.status === "Done") return;
+        if (current.status !== "QA AUTOMATION" || current.description !== expectedDescription)
+          throw Error("Story changed before closure");
+        const next = result.transitions.find(
+          (t) => t.to.name === "Done" && t.to.statusCategory.key === "done",
+        );
+        if (!next) throw Error("Done transition unavailable");
+        await api("qa", path + "/transitions", "POST", { transition: { id: next.id } });
+        if ((await story()).status !== "Done") throw Error("Jira did not confirm closure");
+      },
       async handoff() {
         for (const [from, to] of [
           ["To Do", "In Progress"],

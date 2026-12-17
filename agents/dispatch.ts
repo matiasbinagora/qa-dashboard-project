@@ -50,6 +50,7 @@ export async function dispatch(
   authorized: string,
   revision: string,
   ports: (run: Run) => Ports,
+  expectedRun?: string,
 ) {
   key.parse(authorized);
   sha.parse(revision);
@@ -59,7 +60,7 @@ export async function dispatch(
       and not exists (select 1 from pilot_runs earlier where earlier.issue=r.issue and earlier.mode=r.mode
         and earlier.seq<r.seq and earlier.state in ('queued','retry'))
       order by seq limit 1 for update skip locked`;
-    if (!run) return null;
+    if (!run || (expectedRun && run.run_id !== expectedRun)) return null;
     const [saved] =
       await tx`update pilot_runs set revision=coalesce(revision,${revision}),attempts=attempts+1
       where run_id=${run.run_id} returning revision`;

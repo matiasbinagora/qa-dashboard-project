@@ -50,7 +50,7 @@ This is a single-machine pilot. The local database has development credentials a
 
 ## Live results
 
-On December 17, 2026 the three roles used GPT-5.4 mini and the three Jira bot accounts for [SCRUM-14](https://binagora-matias.atlassian.net/browse/SCRUM-14). Creation was replayed locally. The Jira edits, transitions, comments, model calls, test execution and [draft PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) were real. The Story remains in QA AUTOMATION pending review.
+On December 17, 2026 the three roles used GPT-5.4 mini and the three Jira bot accounts for [SCRUM-14](https://binagora-matias.atlassian.net/browse/SCRUM-14). Creation was replayed locally. The Jira edits, transitions, comments, model calls, test execution and [draft PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) were real. The Story stayed in QA AUTOMATION for review. After the merge, the verification command moved it to Done.
 
 | Run ID | Outcome |
 |---|---|
@@ -61,4 +61,39 @@ On December 17, 2026 the three roles used GPT-5.4 mini and the three Jira bot ac
 
 [The mutation check](title-probe.ts) deliberately drops the second matching task in a disposable copy of the filtering function. The two existing task tests still passed. The new SCRUM-14 test failed on the mutation and passed on the real implementation. The PR contains the test alone. This check is specific to this Story and the current function implementation. A source change requires reviewing the mutation target.
 
-The six recorded model calls including retries took 20.96 seconds combined and used 20,504 input and 1,022 output tokens. Estimated standard uncached cost was USD 0.019977. Billing may differ. The local report files are in `test-results/pilot/SCRUM-14/`. The journal preserves earlier assessments. The operator used `--reassess-unit` after diagnosing the blocked assessments. An existing review is terminal for the pilot command.
+The six recorded model calls including retries took 20.96 seconds combined and used 20,504 input and 1,022 output tokens. Estimated standard uncached cost was USD 0.019977. Billing may differ. The local report files are in `test-results/pilot/SCRUM-14/`. The journal preserves earlier assessments. The operator used `--reassess-unit` after diagnosing the blocked assessments. The live generation command stops at review. The post-merge command handles closure.
+
+## Verify a merge and close the Story
+
+The review stage stores the PR URL, reviewed head, original scope and missing case in PostgreSQL. The host orchestrator can wait for that PR or check it once. Keep the pilot database volume between commands.
+
+```sh
+nvm use
+npm run pilot:merge -- --watch
+```
+
+Omit `-- --watch` for a single check. The watcher polls GitHub every 30 seconds while the PR is open and exits after processing the merge. It never merges the PR. A closed, unmerged PR, mismatched repository or branch, changed head, different Git tree, moved main or changed Story prevents closure. This pilot accepts only the reviewed SCRUM-14 search case.
+
+The orchestrator confirms the test catches the duplicate-title mutation, runs all three suites in fresh containers on the merged SHA, publishes the evidence and checks the Story and remote again before the QA bot requests Done. This stage uses deterministic checks and does not call a model. A successful verification is keyed by merge SHA. Running the command again returns the recorded outcome without another comment or transition.
+
+## Check direct Jira delivery
+
+Use a temporary listener dedicated to SCRUM-14. Keep the regular Compose receiver private. Start the listener in one terminal, then use a second terminal for the tunnel with the assigned ngrok HTTPS URL.
+
+```sh
+nvm use
+npm run pilot:receipt
+```
+
+```sh
+nvm use
+ngrok http http://127.0.0.1:3220 --url "$NGROK_PUBLIC_URL" --inspect=false
+```
+
+Verify the tunnel destination and confirm an unsigned POST gets HTTP 401. An administrator can then enable the [saved webhook](../README.md#webhook-configuration) using the public URL followed by `/api/jira/webhook`. Preserve the secret and filters. The listener accepts only POST at that path, checks the signature and delivery ID with the same route as the app, and records only eligible SCRUM-14 updates. No role is dispatched. Receipts under `test-results/pilot/SCRUM-14/` contain a delivery ID hash, issue key, status, event type and receipt time. Duplicate IDs produce one file. HTTP success alone does not prove delivery. Confirm the signed receipt, disable the administrator webhook and stop the tunnel. The listener exits after 15 minutes.
+
+## Verified post-merge result
+
+The user merged [PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) into `main` at `dedbde4178b8138e4952d74395a38f1e6561d531`. Run `9d697899-a1fd-49e3-b99d-5cea1b325bfa` verified the mutation, passed 21 unit, 3 integration and 10 browser tests, added one evidence comment and transitioned SCRUM-14 to Done. A second invocation returned the recorded result without another write.
+
+The original listener compared the entire URL, so it missed the closure event. Jira appended query parameters to the configured path. After correcting the path check, adding and removing a temporary label produced two distinct signed `jira:issue_updated` receipts at 20:52:49 and 20:52:51 UTC on December 17, 2026. Both recorded Done and zero dispatches. The Story retained its original labels. The temporary tunnel and listener were stopped. Direct creation-to-dispatch was outside this delivery check.

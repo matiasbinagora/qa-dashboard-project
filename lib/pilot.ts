@@ -85,3 +85,10 @@ export async function enqueue(sql: postgres.Sql, delivery: string, job: Job, mod
     on conflict do nothing returning run_id`;
   return row?.run_id as string | undefined;
 }
+
+
+// Jira appends query parameters to signed deliveries. Never store them in a receipt.
+export function matchesWebhook(method: string | undefined, url: string | undefined) {
+  const path = url?.split("?", 1)[0];
+  return method === "POST" && (path === "/api/jira/webhook" || path === "/api/jira/webhook/");
+}
