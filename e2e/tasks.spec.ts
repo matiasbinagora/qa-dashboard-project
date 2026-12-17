@@ -9,7 +9,7 @@ test.beforeEach(async ({page}) => {
   await expect(page.getByRole("checkbox")).toHaveCount(6);
 });
 
-test("[F01] reject blank titles and save one task across reloads", async ({page}) => {
+test("[SCRUM-10] [F01] reject blank titles and save one task across reloads", async ({page}) => {
   await page.getByRole("button",{name:"New task"}).click();
   const title = page.getByLabel("Task title");
   await title.fill("   ");
@@ -24,7 +24,7 @@ test("[F01] reject blank titles and save one task across reloads", async ({page}
   await expect(page.getByRole("checkbox",{name:"Check release build"})).not.toBeChecked();
 });
 
-test("[F02] cancel or save an edit to a single task", async ({page}) => {
+test("[SCRUM-11] [F02] cancel or save an edit to a single task", async ({page}) => {
   const edit = page.getByRole("button",{name:"Edit "+first});
   await edit.click();
   await page.getByLabel("Task title").fill("Discard me");
@@ -40,7 +40,7 @@ test("[F02] cancel or save an edit to a single task", async ({page}) => {
   await expect(edit).toHaveCount(0);
 });
 
-test("[F03] complete and reopen a task with persistent counts", async ({page}) => {
+test("[SCRUM-12] [F03] complete and reopen a task with persistent counts", async ({page}) => {
   const box = page.getByRole("checkbox",{name:first});
   await box.click();
   await expect(page.getByText("3 open · 3 completed")).toBeVisible();
@@ -52,7 +52,7 @@ test("[F03] complete and reopen a task with persistent counts", async ({page}) =
   await expect(box).not.toBeChecked();
 });
 
-test("[F04] filter tasks, clear a search and recover from an empty list", async ({page}) => {
+test("[SCRUM-13] [F04] filter tasks, clear a search and recover from an empty list", async ({page}) => {
   const boxes = page.getByRole("checkbox");
   await page.getByRole("button",{name:/^Open/}).click();
   await expect(boxes).toHaveCount(4);
@@ -70,7 +70,7 @@ test("[F04] filter tasks, clear a search and recover from an empty list", async 
   await expect(boxes).toHaveCount(6);
 });
 
-test("[F04] fit the list and filters within the viewport", async ({page}, info) => {
+test("[SCRUM-13] [F04] fit the list and filters within the viewport", async ({page}, info) => {
   await expect(page.getByRole("button",{name:"New task"})).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath("tasks.png"),fullPage:true});

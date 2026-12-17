@@ -1,6 +1,6 @@
 # Product and QA pilot with Jira, OpenAI, and AWS
 
-**December 16, 2026** — Phases 1 and 2 are complete. Phase 3 is pending.
+**December 17, 2026** — Phases 1–4 are complete locally. The three roles use deterministic model responses in the [offline demo](agents/README.md). Phase 5 will verify live webhook delivery and signature validation.
 
 The pilot should demonstrate that a team can refine, implement, and verify a new Story with reproducible evidence even when the developer’s Mac is offline. A person implements the feature. Three agents handle product analysis and QA.
 
@@ -33,10 +33,11 @@ Daymark uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. The [found
 
 ## 3. Configure the SCRUM backlog
 
-- [ ] Verify states, transitions, and permissions for `To Do → In Progress → QA AUTOMATION → Done`. Preserve existing Stories. Disconnect the legacy receiver from the pilot before importing.
-- [ ] Create four Stories with the `foundation` label at creation time. Search by source reference first to avoid duplicates. Identify them as documentation of prior work. Preserve actual dates and authorship.
-- [ ] Link real keys, commits, and tests. Update titles with `[SCRUM-…]`, run the suites, and record evidence before moving to Done. Use bot credentials for automated writes.
-- [ ] Restrict the webhook to SCRUM Stories labeled `agent-pilot`. Exclude `foundation` at the receiver as well. Test filtering with simulated events.
+- [x] Verify states, transitions, and permissions for `To Do → In Progress → QA AUTOMATION → Done`. Preserve existing Stories. Verify that the legacy tunnel is offline before importing.
+- [x] Create four Stories with the `foundation` label at creation time. Search by source reference first to avoid duplicates. Identify them as documentation of prior work. Preserve actual dates and authorship.
+- [x] Link real keys, commits, and tests. Update titles with `[SCRUM-…]`, run the suites, and record evidence before moving to Done. Use bot credentials for automated writes.
+- [x] Restrict the receiver to SCRUM Stories labeled `agent-pilot`. Exclude `foundation` and test filtering with simulated events.
+- [x] Confirm the saved [Jira webhook filter](README.md#webhook-configuration) and the Issue created and Issue updated events in Jira administration. Keep delivery disabled until phase 5.
 
 **Exit criteria** — Four traceable Stories. Repeating the import creates no duplicates and triggers no agents.
 
@@ -48,10 +49,10 @@ Daymark uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. The [found
 | QA Analyst | The Story enters QA AUTOMATION with an identified code revision | Reads code and tests at that revision. Publishes a matrix of criteria, coverage, gaps, and blockers. |
 | QA Automation Engineer | Analysis identifies feasible test cases | Writes only missing tests on an isolated branch, runs suites, publishes evidence, and opens a PR. |
 
-- [ ] Use TypeScript and structured outputs. Try [experimental codexTool](https://openai.github.io/openai-agents-js/guides/tools/) in the third role’s container. If necessary, provide scoped SDK tools for reads, patches, and execution. Verify that the diff touches only allowed paths.
-- [ ] Separate credentials and tools by role. Run tests without publishing secrets. Validate the authorized issue key on the server. Treat Jira text and repository content as data that cannot grant permissions.
-- [ ] Keep Stories In Progress during development. Report blockers when the revision is unavailable or criteria are ambiguous. If coverage is complete, validate the existing suite without creating an empty PR.
-- [ ] Only the orchestrator may transition Stories. Require evidence from all required suites on the final revision, covered criteria, no failures or missing results, and a merged PR where applicable. An agent’s successful exit alone cannot close a Story.
+- [x] Use TypeScript and structured outputs. Try [experimental codexTool](https://openai.github.io/openai-agents-js/guides/tools/) in the third role’s container. If necessary, provide scoped SDK tools for reads, patches, and execution. Verify that the diff touches only allowed paths.
+- [x] Separate credentials and tools by role. Run tests without publishing secrets. Validate the authorized issue key on the server. Treat Jira text and repository content as data that cannot grant permissions.
+- [x] Keep Stories In Progress during development. Report blockers when the revision is unavailable or criteria are ambiguous. If coverage is complete, validate the existing suite without creating an empty PR.
+- [x] Only the orchestrator may transition Stories. Require evidence from all required suites on the final revision, covered criteria, no failures or missing results, and a merged PR where applicable. An agent’s successful exit alone cannot close a Story.
 
 **Exit criteria** — Contract and permission tests for each role include a failing report from a successful process that leaves the Story open.
 
