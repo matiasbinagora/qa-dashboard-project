@@ -8,7 +8,8 @@ import { jiraPilot } from "./jira";
 import { branch, git, snapshot } from "./repository";
 import { isolatedChecks } from "./checks";
 import { runModel } from "./runtime";
-import { sha, type Role } from "./contracts";
+import { titleProbe } from "./title-probe";
+import { coverageSchema, sha, type Role } from "./contracts";
 import type { Ports } from "./workflow";
 
 // The single authorized target is already present in Jira. This command cannot create more Stories.
@@ -88,7 +89,7 @@ async function publish(base: string, head: string) {
     "--body",
     "Automation pilot for [SCRUM-14](https://binagora-matias.atlassian.net/browse/SCRUM-14).\n\nUnit, integration and Playwright suites passed in isolated Docker containers at `" +
       head +
-      "`. Review the test assertions before merging.",
+      "`. In a disposable copy, the new test failed when the filter discarded later matches sharing a title. Both existing task tests passed against that defect. Review the assertions before merging.",
   );
 }
 
@@ -108,7 +109,12 @@ async function live() {
     const note = async (role: Role, message: string) => {
       const kind = message.startsWith("Review required.") ? "review" : role;
       await once(sql, run, "comment-" + kind, async () => {
-        await jira.comment(role, message, "Daymark pilot · " + run.run_id + " · " + kind);
+        const body =
+          role === "qa" && message.startsWith("Coverage at")
+            ? "Updated AC1 assessment. The two existing task unit tests passed even when a temporary copy dropped the second task sharing a title. This supersedes the earlier coverage assessment.\n" +
+              message
+            : message;
+        await jira.comment(role, body, "Daymark pilot · " + run.run_id + " · " + kind);
         return true;
       });
     };
@@ -136,9 +142,23 @@ async function live() {
         );
       },
       agent: async (job) => {
-        const call = await once(sql, run, "model-" + job.role, async () => {
+        const stage = job.role === "product" ? "product-v2" : job.role;
+        const call = await once(sql, run, "model-" + stage, async () => {
           const start = Date.now();
-          const response = await runModel(job);
+          let input = job;
+          if (job.role === "qa") {
+            const probe = await titleProbe(job.revision);
+            save("mutation-before", probe);
+            if (probe.exitCode !== 0 || probe.tests.some((t) => t.status !== "passed"))
+              throw Error("Reassess mutation baseline");
+            input = {
+              ...job,
+              level: "unit",
+              mutationEvidence:
+                "Both existing task unit tests still pass when visibleTasks is deliberately broken to discard the second match sharing the same title. This violates AC1. Assess the full scenario, including open and completed matches, order, trim, case and exclusion of unrelated tasks.",
+            };
+          }
+          const response = await runModel(input);
           const model = process.env.OPENAI_MODEL;
           // Standard public rates per million tokens. Ignore caching discounts and separate tool charges.
           const estimatedUncachedUSD =
@@ -147,13 +167,20 @@ async function live() {
               : null;
           return { ...response, durationMs: Date.now() - start, model, estimatedUncachedUSD };
         });
-        save(job.role, {
+        save(stage, {
           usage: call.usage,
           durationMs: call.durationMs,
           model: call.model,
           estimatedUncachedUSD: call.estimatedUncachedUSD,
         });
         console.log(run.run_id, job.role, call.usage, call.durationMs, "ms");
+        if (
+          job.role === "qa" &&
+          coverageSchema("unit")
+            .parse(call.result)
+            .rows.some((row) => row.status === "covered")
+        )
+          throw Error("Coverage contradicts the surviving duplicate-title mutation");
         return call.result;
       },
       branch: (k, b, p) => once(sql, run, "branch", () => branch(k, b, p)),
@@ -162,7 +189,17 @@ async function live() {
         save("checks", { issue, base, revision, reports });
         return reports;
       },
-      pullRequest: (_, head) => once(sql, run, "pr", () => publish(base, head)),
+      pullRequest: (_, head) =>
+        once(sql, run, "pr", async () => {
+          const probe = await titleProbe(head);
+          save("mutation-after", probe);
+          if (
+            probe.exitCode !== 1 ||
+            !probe.tests.some((t) => t.status === "failed" && t.title.startsWith("[" + issue + "] "))
+          )
+            throw Error("Proposed test missed the regression");
+          return publish(base, head);
+        }),
       // This pilot ends at human review, including when no additional tests are needed.
       finalRevision: async () => ({ head: repositoryHead(), pullRequest: "pending" }),
       done: async () => {
@@ -216,21 +253,29 @@ async function live() {
     await sql`select state from pilot_runs where mode='live' and issue=${issue} and action='created'`;
   if (product?.state !== "refined") throw Error("Refinement must complete before handoff");
   const [refinement] = await sql`select value from pilot_effects e join pilot_runs r using(run_id)
-    where r.mode='live' and r.issue=${issue} and e.name='model-product'`;
+    where r.mode='live' and r.issue=${issue} and e.name='model-product-v2'`;
   if (!refinement || refinement.value.data.result.questions.length)
     throw Error("Resolve open product questions before QA");
   // The authorized operator hands off existing code. No synthetic bot event is treated as a human change.
   const [existing] =
-    await sql`select state from pilot_runs where mode='live' and issue=${issue} and action='updated'`;
-  if (existing && !["queued", "retry"].includes(existing.state)) {
+    await sql`select state,change_id from pilot_runs where mode='live' and issue=${issue} and action='updated' order by seq desc limit 1`;
+  // A new handoff requires an explicit operator action. Preserve the earlier blocked assessment.
+  const reassess =
+    process.argv.includes("--reassess-unit") &&
+    ["pilot-handoff", "pilot-unit"].includes(existing?.change_id) &&
+    existing.state === "blocked" &&
+    initial.status === "QA AUTOMATION";
+  const change = reassess || !existing ? "pilot-title-probe" : existing.change_id;
+
+  if (existing && !reassess && !["queued", "retry"].includes(existing.state)) {
     console.log(issue, "Pilot already processed", existing.state);
     return;
   }
   await jira.handoff();
   await enqueue(
     sql,
-    "handoff-" + issue,
-    { issue, change: "pilot-handoff", previous: "In Progress", action: "updated" },
+    change + "-" + issue,
+    { issue, change, previous: "In Progress", action: "updated" },
     "live",
   );
   await processNext();

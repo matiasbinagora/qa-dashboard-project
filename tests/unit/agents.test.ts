@@ -53,7 +53,10 @@ test("[SCRUM-90001] product only refines the authorized Story", async () => {
   story.status = "To Do";
   expect(await handle(issue, { type: "created" }, ports)).toBe("refined");
   expect(agent.mock.calls[0][0]).toEqual({ role: "product", story });
-  expect(ports.refine).toHaveBeenCalledWith(issue, answers.product.description);
+  expect(ports.refine).toHaveBeenCalledWith(
+    issue,
+    answers.product.description + "\nAC1: " + example.criteria[0],
+  );
   expect(ports.comment).toHaveBeenCalledWith(issue, "product", expect.any(String));
   expect(ports.branch).not.toHaveBeenCalled();
   expect(ports.done).not.toHaveBeenCalled();
@@ -232,7 +235,7 @@ test("[SCRUM-90001] preserve edits made during refinement", async () => {
   story.status = "To Do";
   agent.mockImplementationOnce(async () => {
     story.description = "A new decision from the product owner";
-    return answers.product;
+    return { description: answers.product.description, questions: [] };
   });
   expect(await handle(issue, { type: "created" }, ports)).toBe("blocked");
   expect(ports.refine).not.toHaveBeenCalled();

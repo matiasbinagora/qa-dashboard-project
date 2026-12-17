@@ -47,3 +47,18 @@ The live dispatcher replays creation locally through the signed route using the 
 The dispatcher sends the Story and selected Daymark code to the model, updates the description, posts bot comments and may push new tests to `qa/SCRUM-14-phase5` and open one draft PR. It stops for human review. Check any open product questions or errors before retrying. It never merges or closes the live Story. The model worker receives only model settings. Jira, Git and Docker operations stay with the host. Live reports under `test-results/pilot/SCRUM-14/` include token counts and duration. The uncached estimate uses the linked standard GPT-5.4 mini prices. Other models have no estimate. Check actual spend in [Usage](https://platform.openai.com/usage), especially when using additional tools.
 
 This is a single-machine pilot. The local database has development credentials and stores job data. Use a trusted workstation. The dispatch commands process the targeted runs on demand. They do not watch the backlog continuously.
+
+## Live results
+
+On December 17, 2026 the three roles used GPT-5.4 mini and the three Jira bot accounts for [SCRUM-14](https://binagora-matias.atlassian.net/browse/SCRUM-14). Creation was replayed locally. The Jira edits, transitions, comments, model calls, test execution and [draft PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) were real. The Story remains in QA AUTOMATION pending review.
+
+| Run ID | Outcome |
+|---|---|
+| `a94f6cf3-6656-48ac-99ce-d3656990c68d` | The first response omitted numbered criteria. A structured draft and deterministic numbering enabled refinement on retry. |
+| `4fe48294-5328-4245-94a6-4934f81f6193` | QA conflated out-of-scope suites with blockers. The pilot now scopes this Story's analysis to unit coverage. All three regression suites still run. |
+| `67dc8769-bd4d-401a-9033-828ff9fa4683` | QA credited an existing test with partial coverage. The 20 unit, 3 integration and 10 browser tests passed on `a56ed2c`. Closure stayed blocked. |
+| `8229bce7-78f9-476c-b675-c93996b3c38c` | QA identified the missing case with mutation evidence. Automation added one test. All 21 unit, 3 integration and 10 browser tests passed at `39885a0f4baa23f7ef958b12375aea73a528f266`. The run reached review in 33.59 seconds. |
+
+[The mutation check](title-probe.ts) deliberately drops the second matching task in a disposable copy of the filtering function. The two existing task tests still passed. The new SCRUM-14 test failed on the mutation and passed on the real implementation. The PR contains the test alone. This check is specific to this Story and the current function implementation. A source change requires reviewing the mutation target.
+
+The six recorded model calls including retries took 20.96 seconds combined and used 20,504 input and 1,022 output tokens. Estimated standard uncached cost was USD 0.019977. Billing may differ. The local report files are in `test-results/pilot/SCRUM-14/`. The journal preserves earlier assessments. The operator used `--reassess-unit` after diagnosing the blocked assessments. An existing review is terminal for the pilot command.

@@ -20,6 +20,19 @@ export const refinement = z.strictObject({
   description: text,
   questions: z.array(text),
 });
+export const productDraft = refinement.extend({
+  criteria: z.array(z.strictObject({ given: text, when: text, then: text })).min(1),
+});
+export function renderDraft(input: unknown) {
+  const { description, criteria, questions } = productDraft.parse(input);
+  const lines = criteria.map(({ given, when, then }, index) =>
+    ("AC" + (index + 1) + ": Given " + given + ", when " + when + ", then " + then).replace(/\s+/g, " "),
+  );
+  return refinement.parse({
+    description: [description.replace(/\s+/g, " "), ...lines].join("\n"),
+    questions,
+  });
+}
 export const matrix = z.strictObject({
   blockers: z.array(text),
   rows: z.array(
@@ -34,6 +47,12 @@ export const matrix = z.strictObject({
   ),
 });
 export type Matrix = z.infer<typeof matrix>;
+
+// The trusted dispatcher can narrow analysis to a requested level without skipping regression suites.
+export function coverageSchema(level?: z.infer<typeof suite>) {
+  if (!level) return matrix;
+  return matrix.extend({ rows: z.array(matrix.shape.rows.element.extend({ suite: z.enum([level]) })) });
+}
 export const proposal = z.strictObject({
   files: z.array(z.strictObject({ path: text, source: text })),
 });
@@ -54,6 +73,8 @@ export const request = z.discriminatedUnion("role", [
   z.object({ role: z.literal("product"), story: storySchema }),
   z.object({
     role: z.literal("qa"),
+    level: suite.optional(),
+    mutationEvidence: text.optional(),
     story: storySchema,
     revision: sha,
     files: z.record(z.string().regex(sourcePath), z.string()),

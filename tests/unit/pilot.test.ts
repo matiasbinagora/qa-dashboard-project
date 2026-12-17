@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { classify } from "../../lib/pilot";
+import { renderDraft } from "../../agents/contracts";
 import { criteria } from "../../agents/jira";
 import { execute } from "../../agents/roles";
 import { answers, example, fixtureModel } from "../../agents/fixtures";
@@ -71,6 +72,34 @@ test("[SCRUM-14] capture usage separately from structured role results", async (
     undefined,
     (value) => usage.push(value),
   );
-  expect(result).toEqual(answers.product);
+  expect(result).toEqual(renderDraft(answers.product));
   expect(usage).toEqual([{ inputTokens: 0, outputTokens: 0 }]);
+});
+
+test("[SCRUM-14] render numbered criteria from separate clauses, rejecting incomplete drafts", () => {
+  expect(() => renderDraft({ description: "No acceptance criteria", questions: [] })).toThrow();
+  expect(() => renderDraft({ ...answers.product, criteria: [] })).toThrow();
+  const draft = renderDraft({
+    ...answers.product,
+    criteria: [...answers.product.criteria, { given: "a task", when: "I search", then: "it matches" }],
+  });
+  expect(criteria(draft.description)).toEqual([
+    ...example.criteria,
+    "Given a task, when I search, then it matches",
+  ]);
+});
+
+test("[SCRUM-14] reject rows outside an explicit unit scope while retaining in-scope blockers", async () => {
+  const input = {
+    role: "qa",
+    story: example,
+    level: "unit",
+    revision: "a".repeat(40),
+    files: {},
+  } as const;
+  const row = answers.qa.rows[0];
+  const blocked = { blockers: [], rows: [{ ...row, status: "blocked" }] };
+  expect(await execute(input, fixtureModel(blocked))).toEqual(blocked);
+  const extra = { blockers: [], rows: [row, { ...row, suite: "integration", status: "blocked" }] };
+  await expect(execute(input, fixtureModel(extra))).rejects.toThrow();
 });

@@ -17,11 +17,11 @@ Create a task with a title and category, then use the pencil icon to edit it. Se
 
 **Try a test scenario.** With the sample data loaded, select **Open** and search for `dashboard`. Complete **Review the new dashboard designs**. It should disappear from the open list. Switch to **Completed** to find it again and reopen it.
 
-**Phase 5 is in progress.** The [Docker Compose pilot](agents/PILOT.md) exercises signed deliveries, retries and isolated checks. See [model setup](agents/PILOT.md#configure-the-live-model) for the separate live run.
+**Phase 5 is in progress.** The [Docker Compose pilot](agents/PILOT.md) exercises signed deliveries, retries and isolated checks. The [live run](agents/PILOT.md#live-results) produced [draft PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) for SCRUM-14.
 
 The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
 
-The [four founding Stories](FOUNDATION.md) are in Done. The [Jira webhook filter](#webhook-configuration) is saved and the local receiver classifies signed test events. Live delivery is scheduled for phase 5. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
+The [four founding Stories](FOUNDATION.md) are in Done. The [Jira webhook filter](#webhook-configuration) is saved and the local receiver classifies signed test events. Direct delivery from Jira remains disabled. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
 
 ## Local setup
 

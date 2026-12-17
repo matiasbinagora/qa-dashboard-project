@@ -1,6 +1,6 @@
 # Product and QA pilot with Jira, OpenAI, and AWS
 
-**December 17, 2026** — Phases 1–4 are complete locally. The three roles use deterministic model responses in the [offline demo](agents/README.md). Phase 5 is in progress. The [local pilot](agents/PILOT.md) exercises the queue and isolated checks. Live inference and direct Jira delivery remain pending.
+**December 17, 2026** — Phases 1–4 are complete locally. The three roles use deterministic model responses in the [offline demo](agents/README.md). Phase 5 is in progress. The [local pilot](agents/PILOT.md) exercises the queue and isolated checks. The [live pilot](agents/PILOT.md#live-results) reached a draft PR. Direct Jira webhook delivery remains unverified.
 
 The pilot should demonstrate that a team can refine, implement, and verify a new Story with reproducible evidence even when the developer’s Mac is offline. A person implements the feature. Three agents handle product analysis and QA.
 
@@ -61,7 +61,8 @@ Daymark uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. The [found
 - [x] Start the application, database, receiver, queue, and workers. Use local adapters for Jira, GitHub, and the model for repeatable tests. Isolate the code for each run.
 - [x] Validate signature, identifier, project, type, and labels. Persist deduplication records and serialize work per Story. Ignore self-generated updates while allowing legitimate transitions.
 - [x] Simulate duplicate delivery, restart, invalid signature, task failure, and retry. Verify that comments and PRs appear only once.
-- [ ] Connect the test GitHub remote and validate one real pilot Story with bots and a live model. A temporary ngrok tunnel is acceptable for this local test. Record cost and duration.
+- [x] Connect the GitHub remote and validate one real pilot Story with bots and a live model. Record cost and duration.
+- [ ] Verify direct HTTPS delivery from Jira on a dedicated endpoint. The successful run replayed the creation locally.
 
 **Exit criteria** — One successful run and one blocked run, each with a Jira key, SHA, run ID, and reports. Clearly distinguish simulated and live evidence.
 
