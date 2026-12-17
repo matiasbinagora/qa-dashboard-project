@@ -9,18 +9,34 @@
     "db:up": "docker compose up -d --wait db",
     "db:reset": "node scripts/reset.mjs",
     "db:test": "docker compose up -d --wait test-db",
-    "lint": "eslint app lib scripts tests e2e playwright.config.ts",
+    "lint": "eslint app lib agents scripts tests e2e playwright.config.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "agents:demo": "tsx agents/demo.ts"
   },
   "dependencies": {
-    "next": "16.3.3", "react": "19.2.8", "react-dom": "19.2.8",
-    "postgres": "^3.4.7", "lucide-react": "^0.577.0", "@fontsource-variable/dm-sans": "^5.2.6"
+    "@fontsource-variable/dm-sans": "^5.2.6",
+    "@openai/agents": "^0.23.2",
+    "@openai/agents-extensions": "^0.23.2",
+    "@openai/codex-sdk": "^0.178.0",
+    "lucide-react": "^0.577.0",
+    "next": "16.3.3",
+    "postgres": "^3.4.7",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1", "@types/node": "^22", "@types/react": "^19", "@types/react-dom": "^19",
-    "eslint": "^9", "eslint-config-next": "16.3.3", "typescript": "^5", "vitest": "^4.0.18"
+    "@playwright/test": "1.62.1",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.3",
+    "typescript": "^5",
+    "vitest": "^4.0.18"
   }
 }

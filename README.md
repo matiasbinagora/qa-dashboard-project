@@ -1,6 +1,6 @@
 # QA Dashboard · Product and QA pilot
 
-This pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three planned agents will handle product analysis, coverage analysis, and test automation.
+This pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three OpenAI Agents SDK roles handle product analysis, coverage analysis, and test automation.
 
 ## Daymark · The test application
 
@@ -17,7 +17,9 @@ Create a task with a title and category, then use the pencil icon to edit it. Se
 
 **Try a test scenario.** With the sample data loaded, select **Open** and search for `dashboard`. Complete **Review the new dashboard designs**. It should disappear from the open list. Switch to **Completed** to find it again and reopen it.
 
-**Phase 3** — The [four founding Stories](FOUNDATION.md) are in Done. The [local webhook](#jira-pilot) classifies signed events. Jira administrator confirmation of the remote webhook filter is pending. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
+**Phase 4 runs locally.** The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
+
+The [four founding Stories](FOUNDATION.md) are in Done. The [Jira webhook filter](#webhook-configuration) is saved and the local receiver classifies signed test events. Live delivery is scheduled for phase 5. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
 
 ## Local setup
 
@@ -87,13 +89,13 @@ The default run is read-only. The original import used `--apply` after confirmin
 
 ### Webhook configuration
 
-In Jira administration, edit **QA Dashboard Agent Workflow**. Use **Issue created** and **Issue updated** with the following JQL.
+The saved **QA Dashboard Agent Workflow** configuration selects **Issue created** and **Issue updated** with the following JQL.
 
 ```jql
 project = SCRUM AND issuetype = Story AND labels = "agent-pilot" AND labels NOT IN ("foundation")
 ```
 
-Keep the old tunnel offline. Before enabling delivery, point the webhook at a controlled HTTPS endpoint ending in `/api/jira/webhook`. Set the same secret in Jira and the receiver's `JIRA_WEBHOOK_SECRET`. Restart the receiver after changing its environment.
+Keep the webhook disabled and the old tunnel offline. In phase 5, point the webhook at a controlled HTTPS endpoint ending in `/api/jira/webhook` before enabling it. Verify that the receiver accepts a real Jira signature using `JIRA_WEBHOOK_SECRET`. Jira already has a secret configured.
 
 The phase 3 route verifies the signature and delivery ID, then reports eligibility without dispatching agents or writing to Jira. A `foundation` label overrides `agent-pilot`. HTTP 200 indicates classification only. Persistent deduplication and execution are future work. Run `npm test` to verify the filter using signed fixtures.
 
