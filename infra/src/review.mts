@@ -1,0 +1,182 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { unmarshall } from "@aws-sdk/util-dynamodb";
+import { z } from "zod";
+import { isolatedChecks } from "../../agents/checks";
+import { key, sha } from "../../agents/contracts";
+import { reviewJira } from "../../agents/jira";
+import { branch, git, snapshot } from "../../agents/repository";
+import { dockerAgent } from "../../agents/runtime";
+import { openReview, remote } from "./github";
+import { digest, hash } from "./protocol";
+import { assessPair, review } from "./publication";
+
+function command(tool: string, ...args: string[]) {
+  return execFileSync(tool, args, {
+    encoding: "utf8",
+    timeout: 30000,
+    maxBuffer: 2 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+const aws = (...args: string[]) =>
+  command(
+    "aws",
+    "--profile",
+    "default",
+    "--region",
+    "us-east-1",
+    "--no-cli-pager",
+    "--output",
+    "json",
+    ...args,
+  );
+const gh = (...args: string[]) => command("gh", ...args).trim();
+const mainHead = () => sha.parse(git(["ls-remote", remote, "refs/heads/main"]).split("\t")[0]);
+
+function stackInputs(issue: string) {
+  const stack = JSON.parse(aws("cloudformation", "describe-stacks", "--stack-name", "DaymarkPilot"))
+    .Stacks[0];
+  const lookup = (name: string) =>
+    z
+      .string()
+      .min(1)
+      .parse(stack.Outputs.find((row: { OutputKey: string }) => row.OutputKey === name)?.OutputValue);
+  const param = (name: string) =>
+    stack.Parameters.find((row: { ParameterKey: string }) => row.ParameterKey === name)?.ParameterValue;
+  if (
+    !["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(stack.StackStatus) ||
+    param("PilotIssue") !== issue ||
+    !stack.Tags.some((t: { Key: string; Value: string }) => t.Key === "Project" && t.Value === "qa-dashboard")
+  )
+    throw Error("Stack is not ready for this Story");
+  return {
+    table: lookup("JournalTable"),
+    bucket: lookup("EvidenceBucket"),
+    revision: sha.parse(param("Revision")),
+    snapshotHash: hash.parse(param("SnapshotHash")),
+  };
+}
+
+function evidence(stack: ReturnType<typeof stackInputs>, id: string, role: "qa" | "automation") {
+  const response = JSON.parse(
+    aws(
+      "dynamodb",
+      "get-item",
+      "--consistent-read",
+      "--table-name",
+      stack.table,
+      "--key",
+      JSON.stringify({ id: { S: id } }),
+    ),
+  );
+  if (!response.Item) throw Error("Missing job");
+  const record = unmarshall(response.Item);
+  if (record.snapshotHash !== stack.snapshotHash || record.revision !== stack.revision)
+    throw Error("Job does not match the selected snapshot");
+  const body = aws(
+    "s3",
+    "cp",
+    "s3://" + stack.bucket + "/reports/" + role + "/" + id + ".json",
+    "-",
+    "--only-show-errors",
+  );
+  return { record, body };
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      issue: { type: "string" },
+      qa: { type: "string" },
+      repair: { type: "boolean" },
+      publish: { type: "boolean" },
+    },
+  });
+  const issue = key.parse(values.issue);
+  const id = hash.parse(values.qa);
+  if (
+    git(["remote", "get-url", "origin"]) !== remote ||
+    gh("api", "user", "--jq", ".login") !== "matiasbinagora"
+  )
+    throw Error("Unexpected repository or GitHub identity");
+  const stack = stackInputs(issue);
+  const base = stack.revision;
+  const pair = assessPair(
+    issue,
+    id,
+    await snapshot(base),
+    evidence(stack, id, "qa"),
+    evidence(stack, digest(id + "/automation"), "automation"),
+  );
+  console.log("Verified both reports and Git snapshot for", issue, base);
+  if (mainHead() !== base) throw Error("Stale snapshot. Run QA again on current main.");
+  const jira = await reviewJira(pair.story);
+  const objects = git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
+  const timestamp = git(["show", "-s", "--format=%cI", base]);
+  const ref = "qa/" + issue + "-" + id.slice(0, 16);
+  const dir = mkdtempSync(join(tmpdir(), "daymark-review-"));
+  try {
+    git(["init", "--bare", "--quiet", dir]);
+    // Stable commit identity permits reconciliation after an interrupted push.
+    Object.assign(process.env, {
+      GIT_DIR: dir,
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
+      GIT_AUTHOR_NAME: "Daymark QA",
+      GIT_AUTHOR_EMAIL: "qa@example.invalid",
+      GIT_AUTHOR_DATE: timestamp,
+      GIT_COMMITTER_NAME: "Daymark QA",
+      GIT_COMMITTER_EMAIL: "qa@example.invalid",
+      GIT_COMMITTER_DATE: timestamp,
+    });
+    const result = await review(
+      pair,
+      {
+        current: async () => {
+          const current = stackInputs(issue);
+          return (
+            current.revision === base &&
+            current.snapshotHash === stack.snapshotHash &&
+            current.table === stack.table &&
+            current.bucket === stack.bucket &&
+            mainHead() === base &&
+            (await jira.current())
+          );
+        },
+        candidate: (changes) => branch(issue, base, changes),
+        checks: isolatedChecks,
+        repair: values.repair
+          ? (feedback) =>
+              dockerAgent({
+                role: "automation",
+                story: pair.story,
+                revision: base,
+                files: pair.files,
+                gaps: pair.gaps,
+                repair: { ...feedback, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
+              })
+          : undefined,
+        publish: async (head, summary) => openReview(issue, base, head, ref, summary, git, gh),
+        comment: (message) => jira.comment(message, "Daymark review " + id + " " + digest(message)),
+      },
+      values.publish,
+    );
+    console.log(JSON.stringify(result));
+    if (result.state === "blocked") process.exitCode = 1;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  // Avoid logging subprocess output, raw model responses and Jira payloads.
+  console.error(
+    error instanceof Error && !(error instanceof z.ZodError) && !("cmd" in error)
+      ? error.message
+      : "Review failed. Check inputs, prerequisites and credentials.",
+  );
+  process.exitCode = 1;
+});

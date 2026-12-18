@@ -15,6 +15,7 @@
     "test:integration": "vitest run tests/integration",
     "test:e2e": "playwright test",
     "agents:demo": "tsx agents/demo.ts",
+    "pilot:review": "node --env-file=.env --import tsx infra/src/review.mts",
     "pilot:up": "docker compose -f compose.pilot.yaml up --build -d --wait",
     "pilot:verify": "tsx agents/verify-pilot.ts",
     "pilot:down": "docker compose -f compose.pilot.yaml down",
