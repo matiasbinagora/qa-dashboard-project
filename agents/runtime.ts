@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { request, type Request } from "./contracts";
 
 // Trusted caller owns the job. Workers get no Git checkout, Docker socket or publishing credentials.
-export async function dockerAgent(input: Request) {
+export async function runModel(input: Request) {
   const job = request.parse(input);
   if (!process.env.OPENAI_MODEL || !process.env.OPENAI_API_KEY)
     throw Error("Missing OpenAI configuration");
@@ -33,7 +33,10 @@ export async function dockerAgent(input: Request) {
       ],
       { input: JSON.stringify(job), encoding: "utf8", timeout: 150_000 },
     );
-    return JSON.parse(output);
+    return JSON.parse(output) as {
+      result: unknown;
+      usage: { inputTokens: number; outputTokens: number };
+    };
   } catch {
     try {
       execFileSync("docker", ["rm", "-f", name], { stdio: "ignore", timeout: 10_000 });
@@ -42,4 +45,8 @@ export async function dockerAgent(input: Request) {
     }
     throw Error("Worker failed for " + job.role);
   }
+}
+
+export async function dockerAgent(input: Request) {
+  return (await runModel(input)).result;
 }

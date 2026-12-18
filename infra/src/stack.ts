@@ -1,0 +1,299 @@
+import {
+  App,
+  CfnOutput,
+  CfnParameter,
+  Duration,
+  RemovalPolicy,
+  Stack,
+  Tags,
+  aws_apigatewayv2 as api,
+  aws_apigatewayv2_integrations as integrations,
+  aws_cloudwatch as cw,
+  aws_dynamodb as ddb,
+  aws_ec2 as ec2,
+  aws_ecs as ecs,
+  aws_ecr_assets as ecr,
+  aws_events as events,
+  aws_events_targets as targets,
+  aws_iam as iam,
+  aws_lambda as lambda,
+  aws_lambda_event_sources as sources,
+  aws_logs as logs,
+  aws_s3 as s3,
+  aws_secretsmanager as secrets,
+  aws_sqs as sqs,
+} from "aws-cdk-lib";
+import { roles } from "./protocol";
+import type { stage } from "./assets";
+
+export class Pilot extends Stack {
+  constructor(app: App, assets: ReturnType<typeof stage>) {
+    super(app, "DaymarkPilot");
+    Tags.of(this).add("Project", "daymark-pilot");
+    const param = (id: string, pattern: string, initial = "") =>
+      new CfnParameter(this, id, {
+        type: "String",
+        allowedPattern: pattern,
+        default: initial,
+      }).valueAsString;
+    const issue = param("PilotIssue", "OFF|SCRUM-[1-9][0-9]*", "OFF");
+    const bots = param("BotIds", "^$|[^, ]+,[^, ]+,[^, ]+");
+    const revision = param("Revision", "^$|[a-f0-9]{40}");
+    const snapshotHash = param("SnapshotHash", "^$|[a-f0-9]{64}");
+    const model = param("Model", "[a-zA-Z0-9._-]+", "gpt-5.4-mini");
+    const max = new CfnParameter(this, "LaunchLimit", {
+      type: "Number",
+      default: 9,
+      minValue: 1,
+      maxValue: 30,
+    });
+    const webhook = secrets.Secret.fromSecretNameV2(this, "Signature", "daymark/jira-webhook");
+    const openai = secrets.Secret.fromSecretNameV2(this, "OpenAI", "daymark/openai");
+    const table = new ddb.Table(this, "Journal", {
+      partitionKey: { name: "id", type: ddb.AttributeType.STRING },
+      billingMode: ddb.BillingMode.PAY_PER_REQUEST,
+      encryption: ddb.TableEncryption.AWS_MANAGED,
+      stream: ddb.StreamViewType.NEW_IMAGE,
+      timeToLiveAttribute: "expires",
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const bucket = new s3.Bucket(this, "Evidence", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      removalPolicy: RemovalPolicy.RETAIN,
+      lifecycleRules: [
+        { expiration: Duration.days(30), abortIncompleteMultipartUploadAfter: Duration.days(1) },
+      ],
+    });
+    const alarm = (name: string, metric: cw.IMetric) =>
+      new cw.Alarm(this, name, {
+        metric,
+        threshold: 1,
+        evaluationPeriods: 1,
+        treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+        comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      });
+    const dead = (name: string, fifo: boolean) => {
+      const queue = new sqs.Queue(this, name, {
+        fifo,
+        encryption: sqs.QueueEncryption.SQS_MANAGED,
+        enforceSSL: true,
+        retentionPeriod: Duration.days(14),
+      });
+      alarm(name + "Alarm", queue.metricApproximateNumberOfMessagesVisible({ statistic: "Maximum" }));
+      return queue;
+    };
+    const failures = dead("StreamFailures", false);
+    const queue = new sqs.Queue(this, "Work", {
+      fifo: true,
+      encryption: sqs.QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+      visibilityTimeout: Duration.seconds(180),
+      retentionPeriod: Duration.days(4),
+      deadLetterQueue: { queue: dead("DispatchFailures", true), maxReceiveCount: 10 },
+    });
+    const vpc = new ec2.Vpc(this, "Network", {
+      maxAzs: 2,
+      natGateways: 0,
+      subnetConfiguration: [{ name: "Tasks", subnetType: ec2.SubnetType.PUBLIC }],
+    });
+    const sg = new ec2.SecurityGroup(this, "Outbound", { vpc, allowAllOutbound: false });
+    sg.addEgressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), "TLS for AWS and OpenAI");
+    const cluster = new ecs.Cluster(this, "Cluster", { vpc });
+    const group = (id: string) =>
+      new logs.LogGroup(this, id + "Logs", {
+        retention: logs.RetentionDays.TWO_WEEKS,
+        removalPolicy: RemovalPolicy.DESTROY,
+      });
+    const image = (id: string, directory: string) =>
+      ecs.ContainerImage.fromDockerImageAsset(
+        new ecr.DockerImageAsset(this, id, { directory, platform: ecr.Platform.LINUX_AMD64 }),
+      );
+    const agentImage = image("AgentImage", assets.agent);
+    const tasks = roles.map((role) => {
+      const task = new ecs.FargateTaskDefinition(this, role, { cpu: 256, memoryLimitMiB: 1024 });
+      task.addContainer("agent", {
+        image: agentImage,
+        containerName: "agent",
+        readonlyRootFilesystem: true,
+        logging: ecs.LogDrivers.awsLogs({ logGroup: group(role), streamPrefix: role }),
+        environment: { ROLE: role, BUCKET: bucket.bucketName, OPENAI_MODEL: model, TSX_DISABLE_CACHE: "1" },
+        secrets: { OPENAI_API_KEY: ecs.Secret.fromSecretsManager(openai) },
+      });
+      const access = (action: string, path: string) =>
+        task.addToTaskRolePolicy(
+          new iam.PolicyStatement({ actions: [action], resources: [bucket.arnForObjects(path)] }),
+        );
+      access("s3:GetObject", "inputs/" + role + "/*");
+      access("s3:PutObject", "reports/" + role + "/*");
+      if (role !== "product") access("s3:GetObject", "snapshots/*");
+      return task;
+    });
+    const demo = new ecs.FargateTaskDefinition(this, "Demo", { cpu: 512, memoryLimitMiB: 2048 });
+    const demoLog = ecs.LogDrivers.awsLogs({ logGroup: group("Demo"), streamPrefix: "demo" });
+    const database = demo.addContainer("db", {
+      image: ecs.ContainerImage.fromRegistry("public.ecr.aws/docker/library/postgres:16-alpine"),
+      logging: demoLog,
+      command: ["postgres", "-c", "listen_addresses=127.0.0.1"],
+      environment: { POSTGRES_USER: "daymark", POSTGRES_DB: "daymark", POSTGRES_HOST_AUTH_METHOD: "trust" },
+      healthCheck: {
+        command: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U daymark"],
+        interval: Duration.seconds(5),
+        retries: 8,
+      },
+    });
+    const web = demo.addContainer("web", {
+      containerName: "web",
+      image: image("DemoImage", assets.demo),
+      logging: demoLog,
+    });
+    web.addContainerDependencies({
+      container: database,
+      condition: ecs.ContainerDependencyCondition.HEALTHY,
+    });
+    demo.addToTaskRolePolicy(
+      new iam.PolicyStatement({
+        actions: [
+          "ssmmessages:CreateControlChannel",
+          "ssmmessages:CreateDataChannel",
+          "ssmmessages:OpenControlChannel",
+          "ssmmessages:OpenDataChannel",
+        ],
+        resources: ["*"],
+      }),
+    );
+    const subnets = vpc.publicSubnets.map((s) => s.subnetId).join(",");
+    const code = lambda.Code.fromAsset(assets.lambda);
+    const fn = (name: string, environment: Record<string, string>, limit: number) => {
+      const handler = new lambda.Function(this, name, {
+        runtime: lambda.Runtime.NODEJS_22_X,
+        code,
+        handler: "index." + name,
+        environment,
+        memorySize: 512,
+        timeout: Duration.seconds(30),
+        reservedConcurrentExecutions: limit,
+        logGroup: group(name),
+      });
+      alarm(name + "Errors", handler.metricErrors({ statistic: "Sum" }));
+      return handler;
+    };
+    const ingress = fn(
+      "ingress",
+      {
+        TABLE: table.tableName,
+        ISSUE: issue,
+        BOT_IDS: bots,
+        REVISION: revision,
+        SNAPSHOT_HASH: snapshotHash,
+        WEBHOOK_SECRET: webhook.secretName,
+      },
+      2,
+    );
+    webhook.grantRead(ingress);
+    table.grant(ingress, "dynamodb:GetItem", "dynamodb:PutItem");
+    const http = new api.HttpApi(this, "Jira");
+    const path = "/api/jira/webhook";
+    http.addRoutes({
+      path,
+      methods: [api.HttpMethod.POST],
+      integration: new integrations.HttpLambdaIntegration("Receive", ingress),
+    });
+    const defaultStage = http.defaultStage!.node.defaultChild as api.CfnStage;
+    defaultStage.defaultRouteSettings = { throttlingBurstLimit: 5, throttlingRateLimit: 2 };
+
+    const forward = fn("forward", { QUEUE: queue.queueUrl }, 1);
+    queue.grantSendMessages(forward);
+    forward.addEventSource(
+      new sources.DynamoEventSource(table, {
+        startingPosition: lambda.StartingPosition.TRIM_HORIZON,
+        batchSize: 1,
+        retryAttempts: 8,
+        onFailure: new sources.SqsDlq(failures),
+        filters: [
+          lambda.FilterCriteria.filter({
+            eventName: ["INSERT"],
+            dynamodb: { NewImage: { state: { S: ["pending"] } } },
+          }),
+        ],
+      }),
+    );
+    const common = { TABLE: table.tableName, CLUSTER: cluster.clusterArn, BUCKET: bucket.bucketName };
+    const dispatcher = fn(
+      "dispatch",
+      {
+        ...common,
+        SG: sg.securityGroupId,
+        SUBNETS: subnets,
+        MAX_LAUNCHES: max.valueAsString,
+        ...Object.fromEntries(tasks.map((t, i) => ["TASK_" + roles[i], t.taskDefinitionArn])),
+      },
+      1,
+    );
+    dispatcher.addEventSource(new sources.SqsEventSource(queue, { batchSize: 1 }));
+    table.grant(
+      dispatcher,
+      "dynamodb:GetItem",
+      "dynamodb:UpdateItem",
+      "dynamodb:PutItem",
+      "dynamodb:DeleteItem",
+    );
+    bucket.grantPut(dispatcher, "inputs/*");
+    dispatcher.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ecs:RunTask"],
+        resources: tasks.map((t) => t.taskDefinitionArn),
+        conditions: { ArnEquals: { "ecs:cluster": cluster.clusterArn } },
+      }),
+    );
+    dispatcher.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["iam:PassRole"],
+        resources: tasks.flatMap((t) => [t.taskRole.roleArn, t.obtainExecutionRole().roleArn]),
+        conditions: { StringEquals: { "iam:PassedToService": "ecs-tasks.amazonaws.com" } },
+      }),
+    );
+    const results = fn("results", common, 2);
+    table.grant(
+      results,
+      "dynamodb:GetItem",
+      "dynamodb:Scan",
+      "dynamodb:UpdateItem",
+      "dynamodb:PutItem",
+      "dynamodb:DeleteItem",
+    );
+    bucket.grantRead(results, "reports/*");
+    results.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ecs:DescribeTasks", "ecs:StopTask"],
+        resources: [
+          this.formatArn({ service: "ecs", resource: "task", resourceName: cluster.clusterName + "/*" }),
+        ],
+      }),
+    );
+    const target = new targets.LambdaFunction(results, { retryAttempts: 3 });
+    new events.Rule(this, "Stopped", {
+      eventPattern: {
+        source: ["aws.ecs"],
+        detailType: ["ECS Task State Change"],
+        detail: { clusterArn: [cluster.clusterArn], lastStatus: ["STOPPED"] },
+      },
+      targets: [target],
+    });
+    new events.Rule(this, "Reconcile", {
+      schedule: events.Schedule.rate(Duration.minutes(5)),
+      targets: [target],
+    });
+    for (const [name, value] of Object.entries({
+      Webhook: http.apiEndpoint + path,
+      EvidenceBucket: bucket.bucketName,
+      JournalTable: table.tableName,
+      DemoTask: demo.taskDefinitionArn,
+      ClusterName: cluster.clusterName,
+      Subnets: subnets,
+      SecurityGroup: sg.securityGroupId,
+    }))
+      new CfnOutput(this, name, { value });
+  }
+}

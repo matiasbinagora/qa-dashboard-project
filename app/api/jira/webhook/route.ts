@@ -1,28 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-type JiraEvent = {
-  webhookEvent?: string;
-  issue?: {
-    key?: string;
-    fields?: {
-      project?: { key?: string };
-      issuetype?: { name?: string };
-      labels?: string[];
-    };
-  };
-};
+import { classify, enqueue, pilotDatabase } from "../../../../lib/pilot";
 
-function eligible(event: JiraEvent | null) {
-  const fields = event?.issue?.fields;
-  const labels = fields?.labels;
-  return (event?.webhookEvent === "jira:issue_created" || event?.webhookEvent === "jira:issue_updated")
-    && /^SCRUM-[1-9]\d*$/.test(event.issue?.key ?? "")
-    && fields?.project?.key === "SCRUM"
-    && fields.issuetype?.name === "Story"
-    && Array.isArray(labels) && labels.includes("agent-pilot") && !labels.includes("foundation");
-}
+const database = process.env.PILOT_DB_HOST ? pilotDatabase(process.env.PILOT_DB_HOST) : null;
 
-// Phase 3 only classifies signed deliveries. No agent dispatch or Jira writes.
 export async function POST(request: Request) {
   const secret = process.env.JIRA_WEBHOOK_SECRET;
   if (!secret) return new Response(null, { status: 503 });
@@ -35,14 +16,29 @@ export async function POST(request: Request) {
   if (!timingSafeEqual(expected, Buffer.from(signature.slice(7), "hex"))) {
     return new Response(null, { status: 401 });
   }
-  if (!request.headers.get("X-Atlassian-Webhook-Identifier")?.trim()) {
+  const delivery = request.headers.get("X-Atlassian-Webhook-Identifier")?.trim();
+  if (!delivery || delivery.length > 255) {
     return new Response(null, { status: 400 });
   }
-  let event: JiraEvent;
+  let event: unknown;
   try {
     event = JSON.parse(raw.toString("utf8"));
   } catch {
     return new Response(null, { status: 400 });
   }
-  return Response.json({ eligible: eligible(event), dispatched: false });
+  const { eligible, job } = classify(event, (process.env.PILOT_BOT_IDS ?? "").split(","));
+  const mode = process.env.PILOT_MODE;
+  if (!database || !job || (mode !== "fixture" && mode !== "live"))
+    return Response.json({ eligible, dispatched: false });
+  if (mode === "live" && job.issue !== process.env.PILOT_ISSUE)
+    return Response.json({ eligible: false, dispatched: false });
+  try {
+    const runId = await enqueue(database, delivery, job, mode);
+    return Response.json(
+      { eligible, dispatched: !!runId, duplicate: !runId, runId },
+      { status: runId ? 202 : 200 },
+    );
+  } catch {
+    return new Response(null, { status: 503 });
+  }
 }

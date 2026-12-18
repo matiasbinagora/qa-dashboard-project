@@ -1,3 +1,6 @@
 /old/
 /.phase1-local/
 /.worktrees/
+
+/infra/cdk.out/
+/infra/snapshots/

@@ -1,0 +1,30 @@
+{
+  "name": "daymark-infra",
+  "private": true,
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "synth": "cdk synth --no-lookups --quiet --no-notices --no-version-reporting",
+    "check": "npm run typecheck && npm test && npm run synth",
+    "smoke": "npm run synth && bash test/images.sh",
+    "snapshot": "tsx src/snapshot.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1193.0"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "3.1193.0",
+    "@aws-sdk/client-ecs": "3.1193.0",
+    "@aws-sdk/client-secrets-manager": "3.1193.0",
+    "@aws-sdk/client-sqs": "3.1193.0",
+    "@aws-sdk/lib-dynamodb": "3.1193.0",
+    "@types/aws-lambda": "8.10.165",
+    "@types/node": "22.20.8",
+    "aws-cdk": "2.1151.0",
+    "aws-cdk-lib": "2.279.0",
+    "constructs": "10.8.1",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

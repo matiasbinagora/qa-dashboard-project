@@ -38,7 +38,14 @@ export const example: Story = {
 };
 export const answers = {
   product: {
-    description: "As a team member I want to find tasks by title.\nAC1: " + example.criteria[0],
+    description: "As a team member I want to find tasks by title.",
+    criteria: [
+      {
+        given: "two tasks with the same mixed-case title",
+        when: "I search with surrounding spaces",
+        then: "both match in order.",
+      },
+    ],
     questions: [],
   },
   qa: {

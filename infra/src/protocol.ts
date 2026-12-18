@@ -1,0 +1,141 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import {
+  assertScope,
+  key,
+  matrix,
+  proposal,
+  refinement,
+  sha,
+  storySchema,
+  type Role,
+} from "../../agents/contracts";
+import { classify } from "../../lib/pilot";
+
+export const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
+export const hash = z.string().regex(/^[a-f0-9]{64}$/);
+export const roles = ["product", "qa", "automation"] as const;
+export const work = z.object({
+  id: hash,
+  issue: key,
+  role: z.enum(roles),
+  story: storySchema,
+  revision: sha.optional(),
+  snapshotHash: hash.optional(),
+  gaps: matrix.shape.rows.optional(),
+});
+export type Work = z.infer<typeof work>;
+export type Job = Work & {
+  state: "pending" | "launching" | "running" | "completed" | "failed" | "blocked";
+  started?: number;
+  taskArn?: string;
+  taskDefinition?: string;
+};
+export const objectKey = (kind: "inputs" | "reports", job: Work) =>
+  kind + "/" + job.role + "/" + job.id + ".json";
+export function valid(raw: Buffer, signature: string, secret: string) {
+  return (
+    !!secret &&
+    /^sha256=[a-f0-9]{64}$/i.test(signature) &&
+    timingSafeEqual(createHmac("sha256", secret).update(raw).digest(), Buffer.from(signature.slice(7), "hex"))
+  );
+}
+
+type Adf = { type?: string; text?: string; content?: Adf[] };
+function plain(node: Adf | string | null, depth = 0): string {
+  if (depth > 24) throw Error("Invalid description");
+  if (!node || typeof node === "string") return node ?? "";
+  if (node.type === "hardBreak") return "\n";
+  return (
+    node.text ?? node.content?.map((n) => plain(n, depth + 1)).join(node.type === "doc" ? "\n" : "") ?? ""
+  );
+}
+
+export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undefined {
+  const bots =
+    config.BOT_IDS?.split(",")
+      .map((id) => id.trim())
+      .filter(Boolean) ?? [];
+  if (new Set(bots).size !== 3 || bots.length !== 3) throw Error("Configure all three bot identities");
+  const { job } = classify(data, bots);
+  if (!job || job.issue !== config.ISSUE) return;
+  const { fields } = (
+    data as {
+      issue: {
+        fields: {
+          summary: string;
+          description: Adf | string;
+          labels: string[];
+          status: { name: string };
+        };
+      };
+    }
+  ).issue;
+  const description = plain(fields.description);
+  const lines = [...description.matchAll(/^AC(\d+):[ \t]*(.+)$/gim)];
+  const role: Role = job.action === "created" ? "product" : "qa";
+  const story = storySchema.parse({
+    key: job.issue,
+    project: "SCRUM",
+    type: "Story",
+    labels: fields.labels,
+    summary: fields.summary,
+    status: fields.status.name,
+    description,
+    comments: [],
+    criteria: lines.every((m, i) => Number(m[1]) === i + 1) ? lines.map((m) => m[2]) : [],
+  });
+  assertScope(story, job.issue);
+  return work.parse({
+    id: digest(job.issue + "/" + job.change),
+    issue: job.issue,
+    role,
+    story,
+    ...(role === "qa"
+      ? { revision: sha.parse(config.REVISION), snapshotHash: hash.parse(config.SNAPSHOT_HASH) }
+      : {}),
+  });
+}
+
+export function assess(job: Job, body: string) {
+  if (!job.taskArn) throw Error("Unbound task");
+  const report = z
+    .object({
+      taskArn: z.literal(job.taskArn),
+      id: z.literal(job.id),
+      issue: z.literal(job.issue),
+      role: z.literal(job.role),
+      revision: z.literal(job.revision ?? null),
+      result: z.unknown(),
+      usage: z.object({
+        inputTokens: z.number().int().nonnegative(),
+        outputTokens: z.number().int().nonnegative(),
+      }),
+    })
+    .parse(JSON.parse(body));
+  if (job.role === "product") refinement.parse(report.result);
+  if (job.role === "automation") proposal.extend({ files: proposal.shape.files.min(1) }).parse(report.result);
+  if (job.role === "qa") {
+    const { rows, blockers } = matrix.parse(report.result);
+    if (
+      !job.story.criteria.length ||
+      blockers.length ||
+      rows.some((r) => r.status === "blocked") ||
+      job.story.criteria.some((_, i) => !rows.some((r) => r.criterion === i + 1)) ||
+      rows.some((r) => !job.story.criteria[r.criterion - 1])
+    )
+      return { state: "blocked" } as const;
+    const gaps = rows.filter((r) => r.status === "missing");
+    if (gaps.length)
+      return {
+        state: "completed",
+        next: work.parse({
+          ...job,
+          id: digest(job.id + "/automation"),
+          role: "automation",
+          gaps,
+        }),
+      } as const;
+  }
+  return { state: "completed" } as const;
+}

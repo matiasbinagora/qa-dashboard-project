@@ -1,0 +1,77 @@
+# Daymark on AWS
+
+Phase 6A produces a CloudFormation assembly for review. The stack starts with intake switched off. Synthesis requires neither a live Jira connection nor model credentials. Deployment and cloud verification belong to phase 6B.
+
+## Reproduce the review
+
+From the repository root, with Node 22 installed through nvm, run the following.
+
+```bash
+nvm use
+npm ci
+npm --prefix infra ci
+npm --prefix infra run check
+```
+
+Review `infra/cdk.out/DaymarkPilot.template.json` and `DaymarkPilot.assets.json` together. CDK uses the bootstrap bucket and ECR repository for the Lambda bundle and two Linux x86-64 image assets. The template alone lacks the assets. Build contexts use an explicit list in [assets.ts](src/assets.ts). Update that list if Daymark starts importing another file. The ignored assembly and snapshots can contain project source.
+
+With Docker running, `npm --prefix infra run smoke` builds the staged images. Each SDK role runs read-only against simulated ECS metadata, S3 and OpenAI responses on loopback. The test checks the report contents and checksum. A separate Next.js container shares a network namespace with temporary PostgreSQL and verifies the seeded page. Runtime containers have no external network access. The build needs package registry access. No containers need the host Docker socket.
+
+Optional validation with `cfn-lint --non-zero-exit-code error -r us-east-1 -t infra/cdk.out/DaymarkPilot.template.json` reports four W3005 warnings for explicit Lambda-to-role dependencies that CDK also expresses via GetAtt.
+
+## Event and evidence flow
+
+1. API Gateway accepts `POST /api/jira/webhook`. The ingress function limits input to 96 KiB, verifies the HMAC over the raw body and requires the delivery identifier. The shared [classifier](../lib/pilot.ts) checks SCRUM, Story, `agent-pilot` and the `foundation` exclusion. Only one configured key qualifies. Creation in To Do can run Product. A transition to QA AUTOMATION by a user outside the bot list can run QA.
+2. A DynamoDB transaction records the hashed delivery identifier, payload digest and normalized pending job before HTTP 202. The semantic job ID covers the issue and creation or transition ID. An existing delivery or job returns 200. Unrelated events return 204. [DynamoDB Streams](https://docs.aws.amazon.com/lambda/latest/dg/with-ddb.html) forwards pending inserts to SQS FIFO with the Story as group and the job ID as deduplication key. Stream failures and queue failures have separate dead-letter queues.
+3. Dispatch atomically takes the Story lock, charges a launch credit and pins the task definition. The job ID doubles as the [RunTask client token](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_RunTask.html). Only the job ID is passed in the container override. The dispatcher records the returned task ARN separately. A retry after a lost response reuses the launch token. Never delete a lock merely because a message became visible again.
+4. Three Fargate definitions reuse [the SDK roles](../agents/roles.ts). Product proposes a refinement. QA maps numbered criteria to coverage in a pinned snapshot. Automation receives confirmed gaps only after a successful, unblocked QA report. The worker validates proposed paths and test shape. It never executes model output. Inputs come from signed Story fields, without comment history. The optional Codex review is disabled.
+5. [ECS task events](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html) drive completion. Results checks the cluster, ARN, definition, launch identity, stop reason, exit code, S3 SHA-256, report schema, issue, role and revision. A single transaction records the terminal state, releases the owned lock and optionally creates the automation job. `completed` means a validated role report. It does not certify passing tests or change Jira.
+6. Every five minutes reconciliation scans the small pilot journal, rechecks running tasks and requests a stop after ten minutes. Locks remain until terminal evidence arrives. A launch still unresolved after 15 minutes stays locked and raises a function error. Check the ECS launch history and DLQ before recovery. For larger workloads replace the scan with an index and isolate each tenant.
+
+## Operator inputs for phase 6B
+
+| Setting | Purpose |
+| --- | --- |
+| `PilotIssue` | Defaults to `OFF`, which returns 503. Set the exact approved SCRUM key only after provisioning inputs. A creation event needs a preselected key or a controlled signed replay. |
+| `BotIds` | Three distinct Jira account IDs separated by commas. |
+| `Revision` and `SnapshotHash` | Trusted 40-character Git SHA and SHA-256 digest of its reviewed source snapshot. Both are required for QA. |
+| `Model` | Defaults to `gpt-5.4-mini`. Confirm availability and spending authority before enabling. |
+| `LaunchLimit` | Nine admitted agent launches per journal by default, configurable from 1 to 30. Failed launches consume credit. The meter has no automatic reset. |
+| Secrets Manager | Provision `daymark/jira-webhook` and `daymark/openai` as separate raw secret strings in the selected account and region. Only secret names appear in CDK. |
+
+Prepare the QA input locally with `npm --prefix infra run snapshot -- "$(git rev-parse HEAD)"` from a trusted, reviewed commit. The command reads committed Daymark source and test files and prints the file path and digest. Inspect the contents for confidential data before authorizing transfer. During deployment place that exact file under `snapshots/<revision>.json` in the evidence bucket. Use the printed hash as `SnapshotHash`. The task rejects a changed snapshot. A future trusted GitHub adapter should select the SHA and publish this object automatically.
+
+### Boundaries and recovery
+
+- The VPC has two public subnets, no NAT gateway, no inbound rules on the task security group and outbound TCP 443. Each running task uses a public IPv4 address for outbound connectivity. This permits HTTPS to arbitrary destinations. Review egress controls before using sensitive repositories.
+- S3 blocks public access, requires TLS and uses server-side encryption. Tasks can read their own role's input prefix and write their own report prefix. Only QA and Automation can read snapshots. Model credentials are injected by the ECS execution roles. The dispatcher can pass only the six agent task and execution roles. It cannot launch the demo.
+- CloudWatch keeps logs for 14 days. Six alarms cover Lambda errors and DLQ depth. Notification routing is pending. SQS uses managed encryption. Work expires after four days and DLQ entries after 14 days. The DynamoDB journal uses AWS-managed encryption. Receipts and terminal jobs expire after 30 days. S3 objects expire after 30 days. Stack deletion retains the bucket and table with their expiry policies, including unresolved jobs and locks until manual recovery. It removes the stack log groups and queues. Account bootstrap assets and external secrets require separate cleanup.
+- Pause Jira first, set `PilotIssue=OFF`, then drain or disable queued work. The intake switch leaves admitted jobs intact. Verify task status and lock ownership before redriving dispatch failures. For stream failures inspect the failed record metadata and pending journal entries before requeuing the original job ID under its Story group. Keep the previous assembly, parameter values and images for rollback.
+- Remote writes are outside this stack. Before enabling automated Jira comments, GitHub PRs or closure, connect trusted adapters using dedicated bot identities and run proposed tests in an isolated executor without model credentials. Recheck the final Git revision and test evidence after merge. The local Docker-based phase 5 verifier cannot be mounted into Fargate.
+
+### Viewing Daymark
+
+For a local interactive demo use the [regular Daymark setup](../README.md#run-daymark). For an approved AWS test run a single `DemoTask` on `ClusterName` using Fargate, the output `Subnets` and `SecurityGroup`, a public IP and ECS Exec enabled. The task starts PostgreSQL 16 on loopback with disposable data, seeds six tasks, starts Daymark on loopback, checks the home page and stops after 15 minutes. It has no public listener or persistent database. Only the demo task has Session Manager channel access.
+
+With an authorized Session Manager client, use the [ECS forwarding target](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html) for the web container and open http://127.0.0.1:3300 during the run.
+
+```bash
+aws ssm start-session --target "ecs:${CLUSTER_NAME}_${TASK_ID}_${WEB_RUNTIME_ID}" \
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters '{"host":["127.0.0.1"],"portNumber":["3000"],"localPortNumber":["3300"]}'
+```
+
+## Planning estimate
+
+Illustrative USD amounts for US East (N. Virginia), before free tiers and taxes. The deployed region is undecided. Recalculate before deployment.
+
+| Item | Assumption | Estimate |
+| --- | --- | ---: |
+| Three [Fargate](https://aws.amazon.com/fargate/pricing/) agent tasks and [IPv4](https://aws.amazon.com/vpc/pricing/) | 120 billed seconds each, 0.25 vCPU, 1 GB. CPU at $0.000011244/vCPU-second, memory at $0.000001235/GB-second and IPv4 at $0.005/hour | $0.00196/run |
+| OpenAI | [Recorded phase 5 workload](../agents/PILOT.md#live-results), including retries, 20,504 input and 1,022 output tokens. Actual snapshot size and output vary. | $0.01998/run |
+| Optional Daymark and PostgreSQL task | 900 billed seconds, 0.5 vCPU, 2 GB, one IPv4. Allow extra time for startup. | $0.00853/demo |
+| [Secrets Manager](https://aws.amazon.com/secrets-manager/pricing/) | Two secrets at $0.40 each | $0.80/month |
+| [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) | Six standard single-metric alarms at $0.10 each | $0.60/month |
+| [ECR](https://aws.amazon.com/ecr/pricing/) and [S3](https://aws.amazon.com/s3/pricing/) | Illustrative 2 GB of images at $0.10/GB and 0.1 GB of S3 Standard at about $0.023/GB | $0.20/month |
+
+The example totals about **$0.022 per three-role run** or **$0.030 with a demo**, plus **$1.60/month** for the listed recurring items. No always-on application, database or NAT gateway is provisioned. Add API Gateway, Lambda, DynamoDB reads and storage, SQS, logs, reconciliation, secret and S3 requests, bootstrap storage, data transfer and any additional retries. Retained assets can incur charges after teardown. The launch limit controls admissions only. Set a separate account budget and provider spending controls before phase 6B.

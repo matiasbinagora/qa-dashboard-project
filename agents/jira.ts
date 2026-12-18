@@ -1,0 +1,189 @@
+import { z } from "zod";
+import { assertScope, key, storySchema, type Role } from "./contracts";
+
+const site = "https://binagora-matias.atlassian.net";
+const label = "daymark-phase5";
+const names = { product: "JIRA_REFINEMENT_BOT", qa: "JIRA_QA_BOT", automation: "JIRA_TEST_AUTHOR_BOT" };
+const summary = "[Daymark] Preserve both matching tasks when searching by title";
+const brief =
+  "As a team member, I want to find both open and completed tasks that share a title. In the All filter, searching for a mixed-case title using lower-case text with surrounding spaces must return both matches in their original order and exclude unrelated tasks. Verify this with a unit test of visibleTasks. This pilot covers existing Daymark behavior.";
+const document = (text: string) => ({
+  type: "doc",
+  version: 1,
+  content: text
+    .split("\n")
+    .filter(Boolean)
+    .map((value) => ({ type: "paragraph", content: [{ type: "text", text: value }] })),
+});
+type Node = { text?: string; type?: string; content?: Node[] };
+function plain(node: Node): string {
+  return node.text ?? node.content?.map(plain).join(node.type === "doc" ? "\n" : "") ?? "";
+}
+const adf = z.custom<Node>((v) => !!v && typeof v === "object" && "type" in v && v.type === "doc");
+const commentList = z.object({
+  comments: z.array(z.object({ body: adf, author: z.object({ accountId: z.string() }) })),
+  total: z.number(),
+});
+export function criteria(description: string) {
+  const lines = [...description.matchAll(/^AC(\d+):(.*)$/gim)];
+  if (lines.some((line, index) => Number(line[1]) !== index + 1 || !line[2].trim())) return [];
+  return lines.map((line) => line[2].trim());
+}
+
+export async function jiraPilot() {
+  if (process.env.JIRA_PROJECT_KEY !== "SCRUM" || new URL(process.env.JIRA_URL ?? "").origin !== site)
+    throw Error("Invalid Jira site");
+  const tenant = await fetch(site + "/_edge/tenant_info", {
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+  if ((await tenant.json()).cloudId !== "55630bf8-9fbf-4bab-bf46-7df60196d267")
+    throw Error("Unexpected Jira tenant");
+  async function api(role: Role, path: string, method = "GET", body?: unknown): Promise<unknown> {
+    const email = process.env[names[role] + "_EMAIL"],
+      token = process.env[names[role] + "_API_TOKEN"];
+    if (!email || !token) throw Error("Missing bot configuration");
+    const r = await fetch(site + "/rest/api/3" + path, {
+      method,
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
+      headers: {
+        Authorization: "Basic " + Buffer.from(email + ":" + token).toString("base64"),
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) throw Error("Jira " + role + " " + method + " returned " + r.status);
+    return r.status === 204 ? null : r.json();
+  }
+  const bots = {} as Record<Role, string>;
+  for (const role of Object.keys(names) as Role[])
+    bots[role] = z.object({ accountId: z.string() }).parse(await api(role, "/myself")).accountId;
+  if (new Set(Object.values(bots)).size !== 3) throw Error("Expected three distinct bot identities");
+  const q = new URLSearchParams({
+    jql: 'project = SCRUM AND labels = "daymark-phase5" AND issuetype = Story',
+    fields: "summary,creator",
+  });
+  const { issues } = z
+    .object({
+      issues: z.array(
+        z.object({
+          key,
+          fields: z.object({ summary: z.string(), creator: z.object({ accountId: z.string() }) }),
+        }),
+      ),
+    })
+    .parse(await api("product", "/search/jql?" + q));
+  if (
+    issues.length > 1 ||
+    issues.some((i) => i.fields.creator.accountId !== bots.product || i.fields.summary !== summary)
+  )
+    throw Error("Conflicting pilot Stories");
+  function scoped(authorized: string) {
+    const issue = key.parse(authorized);
+    if (issues[0]?.key !== issue) throw Error("Pilot Story mismatch");
+    const path = "/issue/" + issue;
+    const comments = async () => {
+      const list = commentList.parse(await api("product", path + "/comment?maxResults=100"));
+      if (list.total !== list.comments.length) throw Error("Incomplete comment list");
+      return list.comments;
+    };
+    async function story() {
+      const { fields: f } = z
+        .object({
+          fields: z.object({
+            summary: z.literal(summary),
+            labels: z.array(z.string()),
+            description: adf,
+            project: z.object({ key: z.literal("SCRUM") }),
+            issuetype: z.object({ name: z.literal("Story") }),
+            creator: z.object({ accountId: z.literal(bots.product) }),
+            status: z.object({ name: z.string() }),
+          }),
+        })
+        .parse(
+          await api(
+            "product",
+            path + "?fields=summary,labels,description,project,issuetype,creator,status",
+          ),
+        );
+      const description = plain(f.description);
+      const data = storySchema.parse({
+        key: issue,
+        summary: f.summary,
+        labels: f.labels,
+        status: f.status.name,
+        description,
+        criteria: criteria(description),
+        project: f.project.key,
+        type: f.issuetype.name,
+        comments: (await comments()).map((c) => plain(c.body)),
+      });
+      if (!data.labels.includes(label)) throw Error("Missing pilot label");
+      assertScope(data, issue);
+      return data;
+    }
+    return {
+      story,
+      async refine(description: string) {
+        const before = await story();
+        if (before.description === description) return;
+        if (before.status !== "To Do" || before.description !== brief || !criteria(description).length)
+          throw Error("Unsafe or incomplete refinement");
+        await api("product", path, "PUT", { fields: { description: document(description) } });
+      },
+      async comment(role: Role, message: string, marker: string) {
+        if (
+          (await comments()).some(
+            (c) => c.author.accountId === bots[role] && plain(c.body).split("\n").includes(marker),
+          )
+        )
+          return;
+        await api(role, path + "/comment", "POST", { body: document(message + "\n" + marker) });
+      },
+      async done(expectedDescription: string) {
+        const result = z
+          .object({
+            transitions: z.array(
+              z.object({
+                id: z.string(),
+                to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }) }),
+              }),
+            ),
+          })
+          .parse(await api("qa", path + "/transitions"));
+        const current = await story();
+        if (current.status === "Done") return;
+        if (current.status !== "QA AUTOMATION" || current.description !== expectedDescription)
+          throw Error("Story changed before closure");
+        const next = result.transitions.find(
+          (t) => t.to.name === "Done" && t.to.statusCategory.key === "done",
+        );
+        if (!next) throw Error("Done transition unavailable");
+        await api("qa", path + "/transitions", "POST", { transition: { id: next.id } });
+        if ((await story()).status !== "Done") throw Error("Jira did not confirm closure");
+      },
+      async handoff() {
+        for (const [from, to] of [
+          ["To Do", "In Progress"],
+          ["In Progress", "QA AUTOMATION"],
+        ]) {
+          const current = await story();
+          if (current.status !== from) continue;
+          if (!current.criteria.length) throw Error("Explicit acceptance criteria required");
+          const result = z
+            .object({
+              transitions: z.array(z.object({ id: z.string(), to: z.object({ name: z.string() }) })),
+            })
+            .parse(await api("qa", path + "/transitions"));
+          const next = result.transitions.find((t) => t.to.name === to);
+          if (!next) throw Error("Transition unavailable to " + to);
+          await api("qa", path + "/transitions", "POST", { transition: { id: next.id } });
+        }
+        if ((await story()).status !== "QA AUTOMATION") throw Error("Handoff unavailable");
+      },
+    };
+  }
+  return { scoped, bots, existing: issues[0]?.key };
+}

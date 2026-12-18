@@ -1,6 +1,6 @@
 # Product and QA pilot with Jira, OpenAI, and AWS
 
-**December 17, 2026** — Phases 1–4 are complete locally. The three roles use deterministic model responses in the [offline demo](agents/README.md). Phase 5 will verify live webhook delivery and signature validation.
+**December 17, 2026** — Phases 1–5 are complete locally. The three roles use deterministic model responses in the [offline demo](agents/README.md). The [local pilot](agents/PILOT.md) exercises the queue and isolated checks. The [live pilot](agents/PILOT.md#live-results) reached Done after the merge. The dedicated receiver verified two signed Jira updates.
 
 The pilot should demonstrate that a team can refine, implement, and verify a new Story with reproducible evidence even when the developer’s Mac is offline. A person implements the feature. Three agents handle product analysis and QA.
 
@@ -58,16 +58,17 @@ Daymark uses Next.js, TypeScript, PostgreSQL, Vitest, and Playwright. The [found
 
 ## 5. Validate the local workflow with Docker Compose
 
-- [ ] Start the application, database, receiver, queue, and workers. Use local adapters for Jira, GitHub, and the model for repeatable tests. Isolate the code for each run.
-- [ ] Validate signature, identifier, project, type, and labels. Persist deduplication records and serialize work per Story. Ignore self-generated updates while allowing legitimate transitions.
-- [ ] Simulate duplicate delivery, restart, invalid signature, task failure, and retry. Verify that comments and PRs appear only once.
-- [ ] Connect the test GitHub remote and validate one real pilot Story with bots and a live model. A temporary ngrok tunnel is acceptable for this local test. Record cost and duration.
+- [x] Start the application, database, receiver, queue, and workers. Use local adapters for Jira, GitHub, and the model for repeatable tests. Isolate the code for each run.
+- [x] Validate signature, identifier, project, type, and labels. Persist deduplication records and serialize work per Story. Ignore self-generated updates while allowing legitimate transitions.
+- [x] Simulate duplicate delivery, restart, invalid signature, task failure, and retry. Verify that comments and PRs appear only once.
+- [x] Connect the GitHub remote and validate one real pilot Story with bots and a live model. Record cost and duration.
+- [x] Verify direct HTTPS delivery from Jira on a dedicated endpoint. Creation was replayed locally. Two real issue updates were verified separately after closure.
 
 **Exit criteria** — One successful run and one blocked run, each with a Jira key, SHA, run ID, and reports. Clearly distinguish simulated and live evidence.
 
 ## 6A. Prepare infrastructure as code
 
-Use [AWS CDK with TypeScript](https://docs.aws.amazon.com/cdk/v2/guide/work-with-cdk-typescript.html) in `infra/` to synthesize CloudFormation templates.
+The [AWS CDK project](infra/README.md) synthesizes CloudFormation locally. It operates in report-only mode with intake off by default. The following diagram includes the planned phase 6B integrations.
 
     Jira → API Gateway → Ingress Lambda → DynamoDB → Streams → SQS FIFO
     SQS FIFO → Dispatcher Lambda → ECS Fargate (one task per role)
@@ -75,16 +76,17 @@ Use [AWS CDK with TypeScript](https://docs.aws.amazon.com/cdk/v2/guide/work-with
     Tasks → OpenAI, GitHub, Jira, and S3 according to permissions
     ECR → images    Secrets Manager → secrets    CloudWatch → logs and alarms
 
-- [ ] Persist the event and pending job atomically before responding. Group queue messages by Jira key. Add a dead-letter queue, concurrency limits, and a per-Story lock until the Fargate task finishes.
-- [ ] Match each job to its ECS task. Track launch and completion separately through [ECS events](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html). Reconcile expired jobs and verify private reports in S3.
-- [ ] Define networking and internet access, task IAM roles, encryption, retention, spending limits, and deletion policies. Host the demo app and database or start an ephemeral instance alongside tests and document where to view it.
-- [ ] Test templates and run `cdk synth`. Estimate cost per run and recurring costs for networking, storage, database, and models.
+- [x] Persist the event and pending job atomically before responding. Group queue messages by Jira key. Add a dead-letter queue, concurrency limits, and a per-Story lock until the Fargate task finishes.
+- [x] Match each job to its ECS task. Track launch and completion separately through [ECS events](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html). Reconcile expired jobs and verify private reports in S3.
+- [x] Define networking, task IAM roles, encryption, retention, launch limits and deletion policies. Test an ephemeral Daymark and PostgreSQL task locally and document private access.
+- [x] Test templates and run `cdk synth`. Estimate cost per run and recurring costs for networking, storage, database, and models.
 
 **Exit criteria** — Reviewable templates, infrastructure tests, and a cost estimate without provisioning resources.
 
 ## 6B. Deploy to AWS
 
 - [ ] Choose the test account, region, budget, and domain. Verify GitHub, Jira, OpenAI, and AWS access. Review `cdk diff` and prepare a rollback.
+- [ ] Validate report-only processing on AWS first. Connect trusted Jira and GitHub adapters, an isolated test runner and the post-merge evidence gate before enabling writes.
 - [ ] Deploy, provision secrets securely, publish images, and point the pilot webhook to the HTTPS endpoint. Keep only one active receiver.
 - [ ] Test with the Mac offline, including a failure and retry. Document how to pause the webhook, roll back, and remove resources while retaining evidence.
 

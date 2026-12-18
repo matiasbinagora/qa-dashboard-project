@@ -1,0 +1,69 @@
+import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { assertScope, matrix, proposal, request, type Request } from "../../agents/contracts";
+import { execute } from "../../agents/roles";
+import { checkMatrix, checkPatch } from "../../agents/workflow";
+import { digest, hash, objectKey, work, roles } from "./protocol";
+
+const env = process.env;
+const storage = new S3Client({});
+async function get(Key: string) {
+  const response = await storage.send(new GetObjectCommand({ Bucket: env.BUCKET, Key }));
+  if (!response.Body || !response.ContentLength || response.ContentLength > 1024 * 1024)
+    throw Error("Invalid object size");
+  return response.Body.transformToString();
+}
+
+async function main() {
+  const id = hash.parse(env.JOB_ID);
+  const role = roles.find((r) => r === env.ROLE);
+  if (!role || !env.OPENAI_MODEL || !env.OPENAI_API_KEY) throw Error("Missing configuration");
+  const metadata = await fetch(env.ECS_CONTAINER_METADATA_URI_V4 + "/task", {
+    signal: AbortSignal.timeout(5000),
+  });
+  const { TaskARN: taskArn } = (await metadata.json()) as { TaskARN: string };
+  if (!metadata.ok || !taskArn) throw Error("Missing task ARN");
+  const job = work.parse(JSON.parse(await get("inputs/" + role + "/" + id + ".json")));
+  if (job.id !== id || role !== job.role) throw Error("Unexpected input");
+  assertScope(job.story, job.issue);
+  let input: Request;
+  if (role === "product") input = request.parse(job);
+  else {
+    if (!job.story.criteria.length || !job.revision) throw Error("Missing QA handoff");
+    const source = await get("snapshots/" + job.revision + ".json");
+    if (digest(source) !== job.snapshotHash) throw Error("Snapshot digest mismatch");
+    const { revision, files } = JSON.parse(source);
+    if (revision !== job.revision || !Object.keys(files).length) throw Error("Invalid snapshot");
+    input = request.parse({ ...job, files });
+  }
+  let usage;
+  const result = await execute(input, env.OPENAI_MODEL, undefined, (value) => {
+    usage = value;
+  });
+  if (input.role === "qa") checkMatrix(input.story, matrix.parse(result), input.files);
+  if (input.role === "automation") checkPatch(job.issue, input.gaps, proposal.parse(result), input.files);
+  const body = JSON.stringify({
+    id,
+    taskArn,
+    role,
+    issue: job.issue,
+    revision: job.revision ?? null,
+    result,
+    usage,
+  });
+  if (Buffer.byteLength(body) > 512 * 1024) throw Error("Report too large");
+  await storage.send(
+    new PutObjectCommand({
+      Bucket: env.BUCKET,
+      Key: objectKey("reports", job),
+      Body: body,
+      ContentType: "application/json",
+      ChecksumSHA256: Buffer.from(digest(body), "hex").toString("base64"),
+      IfNoneMatch: "*",
+    }),
+  );
+}
+
+main().catch(() => {
+  console.error("Agent failed. No Story or model content logged.");
+  process.exitCode = 1;
+});
