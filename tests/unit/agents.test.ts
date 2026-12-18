@@ -118,7 +118,7 @@ test("[SCRUM-90001] reject traversal, app edits, overwrites and missing Jira key
   ]) {
     const { ports, agent } = setup();
     agent
-      .mockResolvedValueOnce(answers.qa)
+      .mockResolvedValueOnce({ ...answers.qa, blockers: [] })
       .mockResolvedValueOnce({ files: [{ path, source: "test('x',()=>expect(1).toBe(1))" }] });
     await expect(handle(issue, event, ports)).rejects.toThrow("Rejected test proposal");
     expect(ports.branch).not.toHaveBeenCalled();
@@ -249,7 +249,7 @@ test("[SCRUM-90001] comments cannot stand in for a registration or an assertion"
     answers.automation.files[0].source.replace("test(", "test.skip("),
   ]) {
     const { ports, agent } = setup();
-    agent.mockResolvedValueOnce(answers.qa).mockResolvedValueOnce({
+    agent.mockResolvedValueOnce({ ...answers.qa, blockers: [] }).mockResolvedValueOnce({
       files: [{ ...answers.automation.files[0], source }],
     });
     await expect(handle(issue, event, ports)).rejects.toThrow("Rejected test proposal");

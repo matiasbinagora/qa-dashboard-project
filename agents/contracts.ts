@@ -53,6 +53,11 @@ export function coverageSchema(level?: z.infer<typeof suite>) {
   if (!level) return matrix;
   return matrix.extend({ rows: z.array(matrix.shape.rows.element.extend({ suite: z.enum([level]) })) });
 }
+
+// A model makes one decision per row. Persisted reports retain the existing matrix contract.
+export function qaOutputSchema(level?: z.infer<typeof suite>) {
+  return coverageSchema(level).pick({ rows: true });
+}
 export const proposal = z.strictObject({
   files: z.array(z.strictObject({ path: text, source: text })),
 });

@@ -98,8 +98,8 @@ test("[SCRUM-14] reject rows outside an explicit unit scope while retaining in-s
     files: {},
   } as const;
   const row = answers.qa.rows[0];
-  const blocked = { blockers: [], rows: [{ ...row, status: "blocked" }] };
-  expect(await execute(input, fixtureModel(blocked))).toEqual(blocked);
-  const extra = { blockers: [], rows: [row, { ...row, suite: "integration", status: "blocked" }] };
+  const blocked = { rows: [{ ...row, status: "blocked", rationale: "Behavior is unspecified." }] };
+  expect(await execute(input, fixtureModel(blocked))).toEqual({ ...blocked, blockers: ["Behavior is unspecified."] });
+  const extra = { rows: [row, { ...row, suite: "integration", status: "blocked" }] };
   await expect(execute(input, fixtureModel(extra))).rejects.toThrow();
 });

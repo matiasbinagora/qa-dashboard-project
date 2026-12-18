@@ -6,7 +6,7 @@ import {
   request,
   productDraft,
   renderDraft,
-  coverageSchema,
+  qaOutputSchema,
   type Matrix,
   proposal,
   testFile,
@@ -55,10 +55,16 @@ export function createRoles(
     qa: new Agent({
       name: "QA Analyst",
       model,
-      outputType: coverageSchema(level),
+      outputType: qaOutputSchema(level),
       instructions:
         rules +
-        " Inspect the supplied code and tests at the specified revision. Map every numbered criterion (starting at 1) to the most appropriate test levels. Use one row per criterion and level. When a specific level is explicitly requested, assess only that level. An existing test covering only part of a criterion means missing. A regression surviving a mutation check is direct evidence of missing coverage. Account for mutationEvidence when supplied. Prior agent comments may be wrong. Base your assessment on actual tests and evidence. Quote the exact existing test title for covered rows. For missing rows, use a concise test title without a Jira prefix for scenario. Omit levels that are not applicable. Reserve blocked for genuine blockers within the requested scope. Block ambiguous or unimplemented behavior and list open decisions in blockers.",
+        " Inspect the supplied source and tests at the specified revision. Prior comments may be wrong. " +
+        "Map every numbered criterion (starting at 1) to one row per applicable test level. Respect an explicit level restriction. " +
+        "Choose levels that exercise the behavior. For example, storage tests do not establish coverage of client-side filtering. " +
+        "Use blocked when behavior is ambiguous, unimplemented or cannot be assessed from the available evidence. State the unresolved question or missing implementation in rationale. " +
+        "For implemented behavior, absent or partial test coverage means missing. A surviving regression in mutationEvidence also means missing. " +
+        "Missing tests alone never block automation. For missing rows, give a concise scenario title without a Jira prefix. " +
+        "Use covered only for complete coverage supported by the supplied tests. Quote the exact existing test title in scenario.",
     }),
     automation: new Agent({
       name: "QA Automation Engineer",
@@ -99,9 +105,11 @@ export async function execute(
   }
   if (input.story.status !== "QA AUTOMATION") throw Error("QA requires a development handoff");
   if (input.role === "qa") {
-    return coverageSchema(input.level).parse(
+    const { rows } = qaOutputSchema(input.level).parse(
       output(await runner.run(roles.qa, JSON.stringify(input), options)),
     );
+    const blockers = rows.filter((row) => row.status === "blocked").map((row) => row.rationale);
+    return { rows, blockers };
   }
   if (
     !input.gaps.length ||

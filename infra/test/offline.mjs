@@ -46,7 +46,7 @@ const answers = {
     questions: [],
     criteria: [{ given: "a matching title", when: "I search", then: "I see the task" }],
   },
-  qa: { rows: [gap], blockers: [] },
+  qa: { rows: [gap] },
   automation: {
     files: [
       {
@@ -105,6 +105,7 @@ const server = createServer(async (req, res) => {
     assert.equal(report.role, role);
     assert.equal(report.usage.inputTokens, 12);
     if (role === "product") assert.match(report.result.description, /AC1: Given/);
+    else if (role === "qa") assert.deepEqual(report.result, { ...answers.qa, blockers: [] });
     else assert.deepEqual(report.result, answers[role]);
     reported = true;
     console.log(role + " report verified");
