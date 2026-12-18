@@ -44,6 +44,20 @@ Keep the shared CDKToolkit stack, repository and staging bucket separate. New CD
 5. [ECS task events](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html) drive completion. Results checks the cluster, ARN, definition, launch identity, stop reason, exit code, S3 SHA-256, report schema, issue, role and revision. A single transaction records the terminal state, releases the owned lock and optionally creates the automation job. `completed` means a validated role report. It does not certify passing tests or change Jira.
 6. Every five minutes reconciliation scans the small pilot journal, rechecks running tasks and requests a stop after ten minutes. Locks remain until terminal evidence arrives. A launch still unresolved after 15 minutes stays locked and raises a function error. Check the ECS launch history and DLQ before recovery. For larger workloads replace the scan with an index and isolate each tenant.
 
+### QA handoff and SCRUM-15
+
+QA returns one decision per acceptance criterion and applicable test level. The worker derives the report's `blockers` list from the rationale of each `blocked` row. This keeps the stored report format stable and prevents an independent list of coverage gaps from blocking Automation.
+
+| QA result | Action |
+| --- | --- |
+| Implemented behavior with missing or partial tests | Send only the missing rows to Automation. |
+| All applicable rows covered | Complete QA without launching Automation. |
+| Ambiguous requirements, unimplemented behavior or insufficient evidence | Block the handoff, including any other missing rows. |
+
+Historical reports with explicit blockers still stop the workflow. SCRUM-15 exposed this issue when QA listed the absence of a literal punctuation test as both a gap and a blocker. The regression suite uses a deterministic SDK model and exercises the AWS decision logic. It does not measure live model accuracy.
+
+After deploying the reviewed worker, confirm the selected snapshot and launch credits. To repeat the pilot, use a fresh human transition into QA AUTOMATION for the authorized Story. Replaying the old transition is deduplicated. Confirm the new QA report, then check for an Automation report only if QA identified actionable gaps. A proposal still needs isolated test execution and review.
+
 ## Operator inputs for phase 6B
 
 | Setting | Purpose |

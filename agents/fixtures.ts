@@ -49,7 +49,6 @@ export const answers = {
     questions: [],
   },
   qa: {
-    blockers: [],
     rows: [
       {
         criterion: 1,
