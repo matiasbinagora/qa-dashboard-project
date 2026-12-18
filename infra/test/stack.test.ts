@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { App } from "aws-cdk-lib";
 import { Template, Match } from "aws-cdk-lib/assertions";
 import { Pilot } from "../src/stack";
@@ -14,7 +15,50 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     assert.doesNotMatch(files, /\.env|node_modules|\.git|\.aws|\.phase1|old\/|snapshots|cdk.out|\.worktrees/);
     assert.ok(!files.includes("live.ts"));
   }
-  const template = Template.fromStack(new Pilot(new App({ autoSynth: false }), assets));
+  const app = new App({ autoSynth: false, context: { accountTag: "Example", stageTag: "dev" } });
+  const stack = new Pilot(app, assets);
+  const template = Template.fromStack(stack);
+  const assembly = app.synth();
+  const required = { Project: "qa-dashboard", Account: "Example", STAGE: "dev" };
+  assert.deepEqual(assembly.getStackByName(stack.stackName).tags, required);
+  const manifest = JSON.parse(
+    readFileSync(join(assembly.directory, stack.stackName + ".assets.json"), "utf8"),
+  );
+  for (const [group, key, prefix] of [
+    ["dockerImages", "imageTag", "qa-dashboard-"],
+    ["files", "objectKey", "qa-dashboard/"],
+  ]) {
+    const entries = Object.values<{ destinations: Record<string, Record<string, string>> }>(manifest[group]);
+    assert.ok(entries.length);
+    for (const asset of entries) {
+      for (const dest of Object.values(asset.destinations)) assert.ok(dest[key].startsWith(prefix));
+    }
+  }
+  // These CloudFormation resource types have no Tags property. New types must
+  // either carry Project or be explicitly reviewed here.
+  const untaggable = new Set([
+    "AWS::ApiGatewayV2::Integration",
+    "AWS::ApiGatewayV2::Route",
+    "AWS::EC2::Route",
+    "AWS::EC2::SubnetRouteTableAssociation",
+    "AWS::EC2::VPCGatewayAttachment",
+    "AWS::IAM::Policy",
+    "AWS::Lambda::Permission",
+    "AWS::S3::BucketPolicy",
+    "AWS::SQS::QueuePolicy",
+  ]);
+  type TagList = Record<string, string> | { Key: string; Value: string }[];
+  type Resource = { Type: string; Properties?: { Tags?: TagList } };
+  for (const [id, resource] of Object.entries<Resource>(template.toJSON().Resources)) {
+    if (untaggable.has(resource.Type)) continue;
+    const tags = resource.Properties?.Tags;
+    for (const [key, value] of Object.entries(required)) {
+      const values = Array.isArray(tags)
+        ? tags.filter((tag) => tag.Key === key).map((tag) => tag.Value)
+        : [tags?.[key]];
+      assert.deepEqual(values, [value], id + " " + key);
+    }
+  }
   template.hasParameter("PilotIssue", { Default: "OFF" });
   template.hasParameter("LaunchLimit", { Default: 9, MaxValue: 30 });
   template.resourceCountIs("AWS::Lambda::Function", 4);
@@ -63,11 +107,21 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     const policy = JSON.stringify(policies.find(([id]) => id.startsWith(role + "TaskRole"))?.[1]);
     assert.ok(policy.includes("/inputs/" + role + "/*"));
     assert.ok(policy.includes("/reports/" + role + "/*"));
+    assert.match(policy, /s3:PutObjectTagging/);
     assert.equal(policy.includes("/snapshots/*"), role !== "product");
     assert.doesNotMatch(policy, /secretsmanager|dynamodb|ecs:RunTask|s3:Delete/);
   }
   const dispatcher = JSON.stringify(policies.find(([id]) => id.startsWith("dispatch"))?.[1]);
   assert.match(dispatcher, /iam:PassedToService/);
+  assert.match(dispatcher, /ecs:TagResource/);
+  assert.match(dispatcher, /"ecs:CreateAction":"RunTask"/);
+  assert.match(dispatcher, /"aws:RequestTag\/Project":"qa-dashboard"/);
+  assert.match(dispatcher, /"aws:RequestTag\/Account":"Example"/);
+  assert.match(dispatcher, /"aws:RequestTag\/STAGE":"dev"/);
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "index.dispatch",
+    Environment: { Variables: { ACCOUNT_TAG: "Example", STAGE_TAG: "dev" } },
+  });
   assert.doesNotMatch(dispatcher, /DemoTask|secretsmanager/);
   assert.doesNotMatch(JSON.stringify(template.toJSON()), /sk-proj-|ghp_|ngrok|\.env|localhost:5543/);
 });

@@ -12,6 +12,9 @@ import {
 } from "../../agents/contracts";
 import { classify } from "../../lib/pilot";
 
+export const project = "qa-dashboard";
+export const objectTags = "Project=" + project;
+
 export const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 export const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const roles = ["product", "qa", "automation"] as const;

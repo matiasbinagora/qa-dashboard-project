@@ -2,6 +2,7 @@ import {
   App,
   CfnOutput,
   CfnParameter,
+  DefaultStackSynthesizer,
   Duration,
   RemovalPolicy,
   Stack,
@@ -23,13 +24,31 @@ import {
   aws_secretsmanager as secrets,
   aws_sqs as sqs,
 } from "aws-cdk-lib";
-import { roles } from "./protocol";
+import { project, roles } from "./protocol";
 import type { stage } from "./assets";
 
 export class Pilot extends Stack {
   constructor(app: App, assets: ReturnType<typeof stage>) {
-    super(app, "DaymarkPilot");
-    Tags.of(this).add("Project", "daymark-pilot");
+    super(app, "DaymarkPilot", {
+      synthesizer: new DefaultStackSynthesizer({
+        dockerTagPrefix: project + "-",
+        bucketPrefix: project + "/",
+      }),
+    });
+    const requiredTags: Record<string, string> = {
+      Project: project,
+      Account: this.node.tryGetContext("accountTag"),
+      STAGE: this.node.tryGetContext("stageTag"),
+    };
+    for (const [key, value] of Object.entries(requiredTags)) {
+      if (typeof value !== "string" || !/^[a-zA-Z0-9_.-]{1,128}$/.test(value)) {
+        throw Error("Missing or invalid deployment tag " + key);
+      }
+      Tags.of(this).add(key, value);
+    }
+    const requestTags = Object.fromEntries(
+      Object.entries(requiredTags).map(([key, value]) => ["aws:RequestTag/" + key, value]),
+    );
     const param = (id: string, pattern: string, initial = "") =>
       new CfnParameter(this, id, {
         type: "String",
@@ -127,6 +146,7 @@ export class Pilot extends Stack {
         );
       access("s3:GetObject", "inputs/" + role + "/*");
       access("s3:PutObject", "reports/" + role + "/*");
+      access("s3:PutObjectTagging", "reports/" + role + "/*");
       if (role !== "product") access("s3:GetObject", "snapshots/*");
       return task;
     });
@@ -224,6 +244,8 @@ export class Pilot extends Stack {
       "dispatch",
       {
         ...common,
+        ACCOUNT_TAG: requiredTags.Account,
+        STAGE_TAG: requiredTags.STAGE,
         SG: sg.securityGroupId,
         SUBNETS: subnets,
         MAX_LAUNCHES: max.valueAsString,
@@ -244,7 +266,22 @@ export class Pilot extends Stack {
       new iam.PolicyStatement({
         actions: ["ecs:RunTask"],
         resources: tasks.map((t) => t.taskDefinitionArn),
-        conditions: { ArnEquals: { "ecs:cluster": cluster.clusterArn } },
+        conditions: {
+          ArnEquals: { "ecs:cluster": cluster.clusterArn },
+          StringEquals: requestTags,
+        },
+      }),
+    );
+    dispatcher.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ecs:TagResource"],
+        resources: [
+          this.formatArn({ service: "ecs", resource: "task", resourceName: cluster.clusterName + "/*" }),
+        ],
+        conditions: {
+          StringEquals: { "ecs:CreateAction": "RunTask", ...requestTags },
+          "ForAllValues:StringEquals": { "aws:TagKeys": Object.keys(requiredTags) },
+        },
       }),
     );
     dispatcher.addToRolePolicy(

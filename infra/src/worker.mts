@@ -2,7 +2,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3
 import { assertScope, matrix, proposal, request, type Request } from "../../agents/contracts";
 import { execute } from "../../agents/roles";
 import { checkMatrix, checkPatch } from "../../agents/workflow";
-import { digest, hash, objectKey, work, roles } from "./protocol";
+import { digest, hash, objectKey, objectTags, work, roles } from "./protocol";
 
 const env = process.env;
 const storage = new S3Client({});
@@ -55,6 +55,7 @@ async function main() {
     new PutObjectCommand({
       Bucket: env.BUCKET,
       Key: objectKey("reports", job),
+      Tagging: objectTags,
       Body: body,
       ContentType: "application/json",
       ChecksumSHA256: Buffer.from(digest(body), "hex").toString("base64"),
