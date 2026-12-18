@@ -35,7 +35,20 @@ export class Pilot extends Stack {
         bucketPrefix: project + "/",
       }),
     });
-    Tags.of(this).add("Project", project);
+    const requiredTags: Record<string, string> = {
+      Project: project,
+      Account: this.node.tryGetContext("accountTag"),
+      STAGE: this.node.tryGetContext("stageTag"),
+    };
+    for (const [key, value] of Object.entries(requiredTags)) {
+      if (typeof value !== "string" || !/^[a-zA-Z0-9_.-]{1,128}$/.test(value)) {
+        throw Error("Missing or invalid deployment tag " + key);
+      }
+      Tags.of(this).add(key, value);
+    }
+    const requestTags = Object.fromEntries(
+      Object.entries(requiredTags).map(([key, value]) => ["aws:RequestTag/" + key, value]),
+    );
     const param = (id: string, pattern: string, initial = "") =>
       new CfnParameter(this, id, {
         type: "String",
@@ -231,6 +244,8 @@ export class Pilot extends Stack {
       "dispatch",
       {
         ...common,
+        ACCOUNT_TAG: requiredTags.Account,
+        STAGE_TAG: requiredTags.STAGE,
         SG: sg.securityGroupId,
         SUBNETS: subnets,
         MAX_LAUNCHES: max.valueAsString,
@@ -253,7 +268,7 @@ export class Pilot extends Stack {
         resources: tasks.map((t) => t.taskDefinitionArn),
         conditions: {
           ArnEquals: { "ecs:cluster": cluster.clusterArn },
-          StringEquals: { "aws:RequestTag/Project": project },
+          StringEquals: requestTags,
         },
       }),
     );
@@ -264,8 +279,8 @@ export class Pilot extends Stack {
           this.formatArn({ service: "ecs", resource: "task", resourceName: cluster.clusterName + "/*" }),
         ],
         conditions: {
-          StringEquals: { "ecs:CreateAction": "RunTask", "aws:RequestTag/Project": project },
-          "ForAllValues:StringEquals": { "aws:TagKeys": ["Project"] },
+          StringEquals: { "ecs:CreateAction": "RunTask", ...requestTags },
+          "ForAllValues:StringEquals": { "aws:TagKeys": Object.keys(requiredTags) },
         },
       }),
     );

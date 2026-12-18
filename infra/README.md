@@ -21,14 +21,16 @@ Optional validation with `cfn-lint --non-zero-exit-code error -r us-east-1 -t in
 
 ## Identifying pilot resources
 
-Filter by `Project=qa-dashboard` in the target account and region. CDK applies the tag to the DaymarkPilot stack and every resource that supports CloudFormation tags. The current template has 53 taggable resources. The remaining 26 are inline policies, permissions, routes, integrations and network associations. Use the CloudFormation Resources tab to find those entries and check the retained bucket and table before cleanup.
+Filter by `Project=qa-dashboard` in the target account and region. The approved development allocation is `Account=Labs` and `STAGE=dev`. These case-sensitive keys must be present at creation time under the organization's policies. The Account tag is a cost allocation label, separate from the AWS account ID.
+
+CDK reads `accountTag` and `stageTag` from `infra/cdk.json` and applies all three tags to DaymarkPilot and every resource that supports CloudFormation tags. Before targeting another environment, confirm its allocation and synthesize a fresh assembly with the approved context. The current template has 53 taggable resources. The remaining 26 are inline policies, permissions, routes, integrations and network associations. Use the CloudFormation Resources tab to find those entries and check the retained bucket and table before cleanup.
 
 The dispatcher tags each Fargate task when it starts. Inputs and reports also carry the S3 object tag. For resources created outside this stack, use the following options with the approved deployment commands.
 
 | Operation | Tag option |
 | --- | --- |
 | Start the demo with `aws ecs run-task` | `--propagate-tags TASK_DEFINITION` |
-| Create either pilot secret | `--tags Key=Project,Value=qa-dashboard` |
+| Create either pilot secret | `--tags Key=Project,Value=qa-dashboard Key=Account,Value=Labs Key=STAGE,Value=dev` |
 | Upload a reviewed snapshot with `aws s3api put-object` | `--tagging Project=qa-dashboard` |
 
 Keep the shared CDKToolkit stack, repository and staging bucket separate. New CDK image tags start with `qa-dashboard-` and deployment object keys start with `qa-dashboard/`. These prefixes identify assets inside shared containers. For version-specific S3 object tags, use the exact keys in `DaymarkPilot.assets.json` and preserve any existing tags when adding `Project=qa-dashboard`. Check downstream references before deleting a shared asset.

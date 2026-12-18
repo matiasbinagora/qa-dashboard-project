@@ -169,7 +169,11 @@ async function launch(id: string) {
       taskDefinition: job.taskDefinition,
       count: 1,
       launchType: "FARGATE",
-      tags: [{ key: "Project", value: project }],
+      tags: [
+        { key: "Project", value: project },
+        { key: "Account", value: env.ACCOUNT_TAG },
+        { key: "STAGE", value: env.STAGE_TAG },
+      ],
       startedBy: id.slice(0, 32),
       clientToken: id,
       networkConfiguration: {

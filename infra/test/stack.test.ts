@@ -15,11 +15,12 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     assert.doesNotMatch(files, /\.env|node_modules|\.git|\.aws|\.phase1|old\/|snapshots|cdk.out|\.worktrees/);
     assert.ok(!files.includes("live.ts"));
   }
-  const app = new App({ autoSynth: false });
+  const app = new App({ autoSynth: false, context: { accountTag: "Example", stageTag: "dev" } });
   const stack = new Pilot(app, assets);
   const template = Template.fromStack(stack);
   const assembly = app.synth();
-  assert.equal(assembly.getStackByName(stack.stackName).tags.Project, "qa-dashboard");
+  const required = { Project: "qa-dashboard", Account: "Example", STAGE: "dev" };
+  assert.deepEqual(assembly.getStackByName(stack.stackName).tags, required);
   const manifest = JSON.parse(
     readFileSync(join(assembly.directory, stack.stackName + ".assets.json"), "utf8"),
   );
@@ -51,10 +52,12 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   for (const [id, resource] of Object.entries<Resource>(template.toJSON().Resources)) {
     if (untaggable.has(resource.Type)) continue;
     const tags = resource.Properties?.Tags;
-    const values = Array.isArray(tags)
-      ? tags.filter((tag) => tag.Key === "Project").map((tag) => tag.Value)
-      : [tags?.Project];
-    assert.deepEqual(values, ["qa-dashboard"], id);
+    for (const [key, value] of Object.entries(required)) {
+      const values = Array.isArray(tags)
+        ? tags.filter((tag) => tag.Key === key).map((tag) => tag.Value)
+        : [tags?.[key]];
+      assert.deepEqual(values, [value], id + " " + key);
+    }
   }
   template.hasParameter("PilotIssue", { Default: "OFF" });
   template.hasParameter("LaunchLimit", { Default: 9, MaxValue: 30 });
@@ -113,6 +116,12 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   assert.match(dispatcher, /ecs:TagResource/);
   assert.match(dispatcher, /"ecs:CreateAction":"RunTask"/);
   assert.match(dispatcher, /"aws:RequestTag\/Project":"qa-dashboard"/);
+  assert.match(dispatcher, /"aws:RequestTag\/Account":"Example"/);
+  assert.match(dispatcher, /"aws:RequestTag\/STAGE":"dev"/);
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "index.dispatch",
+    Environment: { Variables: { ACCOUNT_TAG: "Example", STAGE_TAG: "dev" } },
+  });
   assert.doesNotMatch(dispatcher, /DemoTask|secretsmanager/);
   assert.doesNotMatch(JSON.stringify(template.toJSON()), /sk-proj-|ghp_|ngrok|\.env|localhost:5543/);
 });
