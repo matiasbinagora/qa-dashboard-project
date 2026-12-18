@@ -59,3 +59,8 @@ node_modules/
 test-results/
 playwright-report/
 .thumbnails/
+
+# AWS CDK local synthesis
+/infra/cdk.out/
+/infra/cdk.context.json
+/infra/snapshots/

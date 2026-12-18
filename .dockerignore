@@ -9,3 +9,5 @@ old
 **/.next
 **/test-results
 **/playwright-report
+
+infra

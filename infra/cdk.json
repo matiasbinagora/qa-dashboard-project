@@ -1,0 +1,6 @@
+{
+  "app": "tsx src/app.ts",
+  "versionReporting": false,
+  "notices": false,
+  "context": { "@aws-cdk/aws-iam:minimizePolicies": true }
+}

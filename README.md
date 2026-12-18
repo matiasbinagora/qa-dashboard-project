@@ -19,6 +19,8 @@ Create a task with a title and category, then use the pencil icon to edit it. Se
 
 **Phase 5 passed local validation.** The [Docker Compose pilot](agents/PILOT.md) exercises signed deliveries, retries and isolated checks. The [live run](agents/PILOT.md#live-results) produced [merged PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) for SCRUM-14.
 
+**Phase 6A is ready for local review.** The [AWS CDK guide](infra/README.md) covers CloudFormation synthesis, offline Docker tests, the private Daymark demo, estimated costs and deployment prerequisites. The AWS workflow produces private reports. Deployment and remote Jira and GitHub writes are pending.
+
 The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
 
 The [four founding Stories](FOUNDATION.md) are in Done. The [Jira webhook filter](#webhook-configuration) is saved and the local receiver classifies signed test events. The dedicated receiver verified two signed Jira updates during a temporary delivery test. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
