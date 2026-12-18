@@ -17,7 +17,19 @@ import {
   type Task,
 } from "@aws-sdk/client-ecs";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { assess, digest, eventJob, hash, objectKey, valid, work, type Job, type Work } from "./protocol";
+import {
+  assess,
+  digest,
+  eventJob,
+  hash,
+  objectKey,
+  objectTags,
+  project,
+  valid,
+  work,
+  type Job,
+  type Work,
+} from "./protocol";
 
 export const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 export const ecs = new ECSClient({});
@@ -146,6 +158,7 @@ async function launch(id: string) {
     new PutObjectCommand({
       Bucket: env.BUCKET,
       Key: objectKey("inputs", job),
+      Tagging: objectTags,
       Body: JSON.stringify(work.parse(job)),
       ContentType: "application/json",
     }),
@@ -156,6 +169,7 @@ async function launch(id: string) {
       taskDefinition: job.taskDefinition,
       count: 1,
       launchType: "FARGATE",
+      tags: [{ key: "Project", value: project }],
       startedBy: id.slice(0, 32),
       clientToken: id,
       networkConfiguration: {

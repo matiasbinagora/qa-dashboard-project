@@ -183,11 +183,15 @@ test("launch retries use the same ECS token and never consume another credit", a
     {},
     { Item: job },
   );
-  fake(t, s3, {}, {});
+  const inputs = fake(t, s3, {}, {});
   const launches = fake(t, ecs, Error("timeout"), { tasks: [task] });
   await assert.rejects(dispatch(message), /timeout/);
   await dispatch(message);
   await dispatch(message);
+  for (const call of inputs) assert.equal(call.input.Tagging, "Project=qa-dashboard");
+  for (const call of launches) {
+    assert.deepEqual(call.input.tags, [{ key: "Project", value: "qa-dashboard" }]);
+  }
   assert.deepEqual(
     launches.map((l) => l.input.clientToken),
     [job.id, job.id],

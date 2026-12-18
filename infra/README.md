@@ -19,6 +19,20 @@ With Docker running, `npm --prefix infra run smoke` builds the staged images. Ea
 
 Optional validation with `cfn-lint --non-zero-exit-code error -r us-east-1 -t infra/cdk.out/DaymarkPilot.template.json` reports four W3005 warnings for explicit Lambda-to-role dependencies that CDK also expresses via GetAtt.
 
+## Identifying pilot resources
+
+Filter by `Project=qa-dashboard` in the target account and region. CDK applies the tag to the DaymarkPilot stack and every resource that supports CloudFormation tags. The current template has 53 taggable resources. The remaining 26 are inline policies, permissions, routes, integrations and network associations. Use the CloudFormation Resources tab to find those entries and check the retained bucket and table before cleanup.
+
+The dispatcher tags each Fargate task when it starts. Inputs and reports also carry the S3 object tag. For resources created outside this stack, use the following options with the approved deployment commands.
+
+| Operation | Tag option |
+| --- | --- |
+| Start the demo with `aws ecs run-task` | `--propagate-tags TASK_DEFINITION` |
+| Create either pilot secret | `--tags Key=Project,Value=qa-dashboard` |
+| Upload a reviewed snapshot with `aws s3api put-object` | `--tagging Project=qa-dashboard` |
+
+Keep the shared CDKToolkit stack, repository and staging bucket separate. New CDK image tags start with `qa-dashboard-` and deployment object keys start with `qa-dashboard/`. These prefixes identify assets inside shared containers. For version-specific S3 object tags, use the exact keys in `DaymarkPilot.assets.json` and preserve any existing tags when adding `Project=qa-dashboard`. Check downstream references before deleting a shared asset.
+
 ## Event and evidence flow
 
 1. API Gateway accepts `POST /api/jira/webhook`. The ingress function limits input to 96 KiB, verifies the HMAC over the raw body and requires the delivery identifier. The shared [classifier](../lib/pilot.ts) checks SCRUM, Story, `agent-pilot` and the `foundation` exclusion. Only one configured key qualifies. Creation in To Do can run Product. A transition to QA AUTOMATION by a user outside the bot list can run QA.

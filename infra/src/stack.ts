@@ -2,6 +2,7 @@ import {
   App,
   CfnOutput,
   CfnParameter,
+  DefaultStackSynthesizer,
   Duration,
   RemovalPolicy,
   Stack,
@@ -23,13 +24,18 @@ import {
   aws_secretsmanager as secrets,
   aws_sqs as sqs,
 } from "aws-cdk-lib";
-import { roles } from "./protocol";
+import { project, roles } from "./protocol";
 import type { stage } from "./assets";
 
 export class Pilot extends Stack {
   constructor(app: App, assets: ReturnType<typeof stage>) {
-    super(app, "DaymarkPilot");
-    Tags.of(this).add("Project", "daymark-pilot");
+    super(app, "DaymarkPilot", {
+      synthesizer: new DefaultStackSynthesizer({
+        dockerTagPrefix: project + "-",
+        bucketPrefix: project + "/",
+      }),
+    });
+    Tags.of(this).add("Project", project);
     const param = (id: string, pattern: string, initial = "") =>
       new CfnParameter(this, id, {
         type: "String",
@@ -127,6 +133,7 @@ export class Pilot extends Stack {
         );
       access("s3:GetObject", "inputs/" + role + "/*");
       access("s3:PutObject", "reports/" + role + "/*");
+      access("s3:PutObjectTagging", "reports/" + role + "/*");
       if (role !== "product") access("s3:GetObject", "snapshots/*");
       return task;
     });
@@ -244,7 +251,22 @@ export class Pilot extends Stack {
       new iam.PolicyStatement({
         actions: ["ecs:RunTask"],
         resources: tasks.map((t) => t.taskDefinitionArn),
-        conditions: { ArnEquals: { "ecs:cluster": cluster.clusterArn } },
+        conditions: {
+          ArnEquals: { "ecs:cluster": cluster.clusterArn },
+          StringEquals: { "aws:RequestTag/Project": project },
+        },
+      }),
+    );
+    dispatcher.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ecs:TagResource"],
+        resources: [
+          this.formatArn({ service: "ecs", resource: "task", resourceName: cluster.clusterName + "/*" }),
+        ],
+        conditions: {
+          StringEquals: { "ecs:CreateAction": "RunTask", "aws:RequestTag/Project": project },
+          "ForAllValues:StringEquals": { "aws:TagKeys": ["Project"] },
+        },
       }),
     );
     dispatcher.addToRolePolicy(

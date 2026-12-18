@@ -99,6 +99,7 @@ const server = createServer(async (req, res) => {
     const body = Buffer.concat(chunks);
     assert.equal(req.headers["x-amz-checksum-sha256"], createHash("sha256").update(body).digest("base64"));
     assert.equal(req.headers["if-none-match"], "*");
+    assert.equal(req.headers["x-amz-tagging"], "Project=qa-dashboard");
     const report = JSON.parse(body);
     assert.equal(report.taskArn, taskArn);
     assert.equal(report.role, role);
