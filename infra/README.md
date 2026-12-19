@@ -79,6 +79,37 @@ Prepare the QA input locally with `npm --prefix infra run snapshot -- "$(git rev
 - Pause Jira first, set `PilotIssue=OFF`, then drain or disable queued work. The intake switch leaves admitted jobs intact. Verify task status and lock ownership before redriving dispatch failures. For stream failures inspect the failed record metadata and pending journal entries before requeuing the original job ID under its Story group. Keep the previous assembly, parameter values and images for rollback.
 - Remote writes are outside this stack. Before enabling automated Jira comments, GitHub PRs or closure, connect trusted adapters using dedicated bot identities and run proposed tests in an isolated executor without model credentials. Recheck the final Git revision and test evidence after merge. The local Docker-based phase 5 verifier cannot be mounted into Fargate.
 
+## Phase 6D — Review and publish a completed proposal
+
+The operator runs this step on a trusted host with Docker. Fargate still writes reports only. No deployment, Jira transition or GitHub push occurs when the command is installed. The command handles one pair of completed QA and Automation jobs per invocation.
+
+1. Use the current reviewed checkout of `matiasbinagora/qa-dashboard-project`. Fetch `main` and the commit selected in the stack. The two revisions must match. Keep the worktree clean.
+2. Use AWS CLI profile `default` in `us-east-1` with read access to DaymarkPilot, its journal and report objects. Sign in to GitHub CLI as `matiasbinagora`. Configure the three dedicated Jira bots, site and project in the root `.env`.
+3. Find the successful QA job ID in the journal. Use its 64-character ID, not the webhook delivery or Automation ID. Confirm that the approved issue remains in QA AUTOMATION with the original description and labels.
+4. From the repository root, set `ISSUE` and `QA_JOB_ID` in the shell and run the checks.
+
+```bash
+nvm use
+npm ci
+npm --prefix infra ci
+git fetch origin main
+docker pull postgres:16-alpine
+docker build -f agents/Checks.Dockerfile -t daymark-checks:phase4 .
+npm run pilot:review -- --issue "$ISSUE" --qa "$QA_JOB_ID"
+```
+
+The default command reads AWS, GitHub and Jira. It verifies the report hashes, task identities, eligible Story, linked job IDs, snapshot, applicable coverage and proposed test paths. It builds a temporary Git commit and runs the unit, integration and Playwright suites in disposable containers without external network access. A stale snapshot stops the command before execution. Retrieve new QA evidence for the revised source instead of changing the recorded revision.
+
+| Option | Effect |
+| --- | --- |
+| No flags beyond the issue and job | Check the original proposal. Exit with a nonzero code if blocked. No model calls or publication. |
+| `--repair` | Allow one additional model call when a proposed test fails. Rebuild the model image first with `docker build -f agents/Dockerfile -t daymark-agent:phase4 .` and set `OPENAI_API_KEY` and `OPENAI_MODEL`. The call includes the approved snapshot, Story, previous proposal, names of failed suites and reset script. Model usage is separate from Fargate launch credits. |
+| `--publish` | Enable a draft PR after complete checks against the exact candidate. The test author bot reports the review link and counts, or the blocked result for failed checks. Invalid inputs and stale evidence abort before writing. |
+
+Combine the flags only when both actions are authorized. Each invocation starts from the AWS reports. A repaired candidate must pass the original scope checks and all suites again. The temporary repository is discarded. The remote branch is specific to the Story and QA job. A retry can reuse an open PR for the identical commit. A conflicting branch or closed PR stops publication. The bot skips a matching comment it already posted. Run one publisher per job at a time.
+
+Review the assertions and the diff before merging. This step cannot merge a PR, mark a Story Done, or override a genuine QA blocker. A changed or expired snapshot needs a fresh handoff. The original SCRUM-15 evidence predates the merged coverage and should now fail the revision check.
+
 ### Viewing Daymark
 
 For a local interactive demo use the [regular Daymark setup](../README.md#run-daymark). For an approved AWS test run a single `DemoTask` on `ClusterName` using Fargate, the output `Subnets` and `SecurityGroup`, a public IP and ECS Exec enabled. The task starts PostgreSQL 16 on loopback with disposable data, seeds six tasks, starts Daymark on loopback, checks the home page and stops after 15 minutes. It has no public listener or persistent database. Only the demo task has Session Manager channel access.

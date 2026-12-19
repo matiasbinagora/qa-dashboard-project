@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { assertScope, key, storySchema, type Role } from "./contracts";
+import { assertScope, key, storySchema, type Role, type Story } from "./contracts";
 
 const site = "https://binagora-matias.atlassian.net";
 const label = "daymark-phase5";
@@ -17,6 +17,7 @@ const document = (text: string) => ({
 });
 type Node = { text?: string; type?: string; content?: Node[] };
 function plain(node: Node): string {
+  if (node.type === "hardBreak") return "\n";
   return node.text ?? node.content?.map(plain).join(node.type === "doc" ? "\n" : "") ?? "";
 }
 const adf = z.custom<Node>((v) => !!v && typeof v === "object" && "type" in v && v.type === "doc");
@@ -30,7 +31,7 @@ export function criteria(description: string) {
   return lines.map((line) => line[2].trim());
 }
 
-export async function jiraPilot() {
+async function jiraClient() {
   if (process.env.JIRA_PROJECT_KEY !== "SCRUM" || new URL(process.env.JIRA_URL ?? "").origin !== site)
     throw Error("Invalid Jira site");
   const tenant = await fetch(site + "/_edge/tenant_info", {
@@ -61,6 +62,55 @@ export async function jiraPilot() {
   for (const role of Object.keys(names) as Role[])
     bots[role] = z.object({ accountId: z.string() }).parse(await api(role, "/myself")).accountId;
   if (new Set(Object.values(bots)).size !== 3) throw Error("Expected three distinct bot identities");
+  return { api, bots };
+}
+
+// Publication can comment on the supplied Story only.
+export async function reviewJira(expected: Story) {
+  const issue = key.parse(expected.key);
+  assertScope(expected, issue);
+  const { api, bots } = await jiraClient();
+  const path = "/issue/" + issue;
+  async function current() {
+    const { fields } = z
+      .object({
+        fields: z.object({
+          summary: z.string(),
+          description: adf,
+          labels: z.array(z.string()),
+          status: z.object({ name: z.string() }),
+          project: z.object({ key: z.string() }),
+          issuetype: z.object({ name: z.string() }),
+        }),
+      })
+      .parse(await api("qa", path + "?fields=summary,description,labels,status,project,issuetype"));
+    return (
+      fields.project.key === "SCRUM" &&
+      fields.issuetype.name === "Story" &&
+      fields.status.name === "QA AUTOMATION" &&
+      fields.labels.includes("agent-pilot") &&
+      !fields.labels.includes("foundation") &&
+      fields.summary === expected.summary &&
+      plain(fields.description) === expected.description
+    );
+  }
+  async function comment(message: string, marker: string) {
+    if (!(await current())) throw Error("Story changed before comment");
+    const page = commentList.parse(await api("automation", path + "/comment?maxResults=100"));
+    if (page.total !== page.comments.length) throw Error("Incomplete comment history");
+    if (
+      page.comments.some(
+        (c) => c.author.accountId === bots.automation && plain(c.body).split("\n").includes(marker),
+      )
+    )
+      return;
+    await api("automation", path + "/comment", "POST", { body: document(message + "\n" + marker) });
+  }
+  return { current, comment };
+}
+
+export async function jiraPilot() {
+  const { api, bots } = await jiraClient();
   const q = new URLSearchParams({
     jql: 'project = SCRUM AND labels = "daymark-phase5" AND issuetype = Story',
     fields: "summary,creator",
@@ -103,10 +153,7 @@ export async function jiraPilot() {
           }),
         })
         .parse(
-          await api(
-            "product",
-            path + "?fields=summary,labels,description,project,issuetype,creator,status",
-          ),
+          await api("product", path + "?fields=summary,labels,description,project,issuetype,creator,status"),
         );
       const description = plain(f.description);
       const data = storySchema.parse({

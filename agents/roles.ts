@@ -74,6 +74,9 @@ export function createRoles(
       instructions:
         rules +
         " Propose one new TypeScript file for each supplied gap at its exact target path. Use a single test with the exact supplied title and meaningful assertions. Use relative paths from each target file, and import test and expect explicitly. Use Vitest for unit and integration tests, Playwright with accessible roles for e2e. Follow the supplied examples. No skips, arbitrary sleeps, changes to existing files, or external services." +
+        " When repair is present, correct the failing scenarios and preserve passing tests. " +
+        "Read the reset script before relying on seed data. Create missing test data explicitly. " +
+        "Do not add requirements beyond the acceptance criteria. Return the complete proposal for all targets." +
         (review ? " Ask Codex for a read-only review using only text excerpts before finalizing." : ""),
     }),
   };

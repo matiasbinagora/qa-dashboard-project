@@ -90,6 +90,11 @@ export const request = z.discriminatedUnion("role", [
     revision: sha,
     files: z.record(z.string().regex(sourcePath), z.string()),
     gaps: matrix.shape.rows,
+    repair: z.object({
+      previous: proposal,
+      failedSuites: z.array(suite).min(1),
+      resetScript: text,
+    }).optional(),
   }),
 ]);
 export type Request = z.infer<typeof request>;
