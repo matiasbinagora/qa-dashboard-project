@@ -56,6 +56,7 @@ export class Pilot extends Stack {
         default: initial,
       }).valueAsString;
     const issue = param("PilotIssue", "OFF|SCRUM-[1-9][0-9]*", "OFF");
+    const jiraFeedback = param("JiraFeedback", "OFF|ON", "OFF");
     const bots = param("BotIds", "^$|[^, ]+,[^, ]+,[^, ]+");
     const revision = param("Revision", "^$|[a-f0-9]{40}");
     const snapshotHash = param("SnapshotHash", "^$|[a-f0-9]{64}");
@@ -185,14 +186,17 @@ export class Pilot extends Stack {
     );
     const subnets = vpc.publicSubnets.map((s) => s.subnetId).join(",");
     const code = lambda.Code.fromAsset(assets.lambda);
-    const fn = (name: string, environment: Record<string, string>, limit: number) => {
+    const fn = (
+      name: string, environment: Record<string, string>, limit: number,
+      entry = "index." + name, seconds = 30,
+    ) => {
       const handler = new lambda.Function(this, name, {
         runtime: lambda.Runtime.NODEJS_22_X,
         code,
-        handler: "index." + name,
+        handler: entry,
         environment,
         memorySize: 512,
-        timeout: Duration.seconds(30),
+        timeout: Duration.seconds(seconds),
         reservedConcurrentExecutions: limit,
         logGroup: group(name),
       });
@@ -240,6 +244,34 @@ export class Pilot extends Stack {
       }),
     );
     const common = { TABLE: table.tableName, CLUSTER: cluster.clusterArn, BUCKET: bucket.bucketName };
+    const refinementBot = secrets.Secret.fromSecretNameV2(this, "JiraRefinementBot", "daymark/jira-refinement");
+    const qaBot = secrets.Secret.fromSecretNameV2(this, "JiraQaBot", "daymark/jira-qa");
+    const publisher = fn("jiraFeedback", {
+      TABLE: table.tableName, BUCKET: bucket.bucketName, ISSUE: issue, BOT_IDS: bots,
+      JIRA_FEEDBACK: jiraFeedback, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
+      REFINEMENT_SECRET: refinementBot.secretArn, QA_SECRET: qaBot.secretArn,
+    }, 1, "jira-publisher.publish", 120);
+    refinementBot.grantRead(publisher);
+    qaBot.grantRead(publisher);
+    table.grant(publisher, "dynamodb:GetItem");
+    bucket.grantRead(publisher, "reports/product/*");
+    bucket.grantRead(publisher, "reports/qa/*");
+    publisher.addEventSource(new sources.DynamoEventSource(table, {
+      startingPosition: lambda.StartingPosition.LATEST,
+      batchSize: 1,
+      retryAttempts: 5,
+      onFailure: new sources.SqsDlq(failures),
+      filters: [
+        lambda.FilterCriteria.filter({
+          eventName: ["MODIFY"],
+          dynamodb: { NewImage: { role: { S: ["product", "qa"] }, state: { S: ["completed"] } } },
+        }),
+        lambda.FilterCriteria.filter({
+          eventName: ["MODIFY"],
+          dynamodb: { NewImage: { role: { S: ["qa"] }, state: { S: ["blocked"] } } },
+        }),
+      ],
+    }));
     const dispatcher = fn(
       "dispatch",
       {

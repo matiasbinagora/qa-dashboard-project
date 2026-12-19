@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { DynamoDBStreamEvent } from "aws-lambda";
+import { publishJiraEvents, type JiraEventPorts } from "../src/jira-events";
+
+const issue = "SCRUM-17";
+const id = "a".repeat(64);
+const config = { ISSUE: issue, JIRA_FEEDBACK: "ON", BOT_IDS: "refiner,qa,author",
+  REVISION: "b".repeat(40), SNAPSHOT_HASH: "c".repeat(64) };
+
+function fixture(role: string, state: string, eventName: "MODIFY" | "INSERT" = "MODIFY") {
+  const reportHash = "e".repeat(64);
+  const row = { issue, id, role, state, reportHash, revision: config.REVISION, snapshotHash: config.SNAPSHOT_HASH };
+  const event: DynamoDBStreamEvent = { Records: [{eventName, dynamodb: {
+    NewImage: Object.fromEntries(Object.entries(row).map(([k, v]) => [k, {S: v}])),
+  }}] };
+  const calls: unknown[] = [];
+  const ports: JiraEventPorts = {
+    read: async () => { calls.push("read"); return row; },
+    report: async () => { calls.push("report"); return "report"; },
+    credentials: async role => { calls.push(role); return {email: "bot@example.invalid", token: "stub"}; },
+    publish: async (issue, id, role, _evidence, bot) => { calls.push([issue,id,role,bot.accountId]); },
+  };
+  return { event, calls, ports, row };
+}
+
+test("[SCRUM-17] terminal Product and QA jobs route to their own bots", async () => {
+  for (const [role, state, accountId] of [
+    ["product", "completed", "refiner"], ["qa", "completed", "qa"], ["qa", "blocked", "qa"],
+  ]) {
+    const f = fixture(role,state);
+    await publishJiraEvents(f.event,config,f.ports);
+    assert.deepEqual(f.calls,["read","report",role,[issue,id,role,accountId]]);
+  }
+});
+
+test("[SCRUM-17] no publication on unrelated events, stale snapshot or switched-off intake", async () => {
+  for (const f of [fixture("automation","completed"), fixture("product","blocked"),
+    fixture("product","completed","INSERT"), fixture("qa","running")]) {
+    await publishJiraEvents(f.event,config,f.ports);
+    assert.deepEqual(f.calls,[]);
+  }
+  const f=fixture("qa","completed");
+  await publishJiraEvents(f.event,{...config,JIRA_FEEDBACK:"OFF"},f.ports);
+  await publishJiraEvents(f.event,{...config,ISSUE:"SCRUM-2"},f.ports);
+  assert.deepEqual(f.calls,[]);
+  await publishJiraEvents(f.event,{...config,SNAPSHOT_HASH:"d".repeat(64)},f.ports);
+  f.row.reportHash="0".repeat(64);
+  await publishJiraEvents(f.event,config,f.ports);
+  assert.deepEqual(f.calls,["read","read"]);
+});

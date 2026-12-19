@@ -124,7 +124,24 @@ npm run pilot:review -- --issue "$ISSUE" --qa "$QA_JOB_ID" --qa-comment --publis
 - The reply command is an explicit model invocation. Use a human comment on the same Story that answers the published questions. Rebuild the local model image before using it. The command verifies the original refinement and rechecks the reply before updating the description. A completed reply is deduplicated. Additional refinement rounds require fresh evidence because the command is bound to the original refined description.
 - QA publishes coverage and blockers through the QA bot. It accepts completed and blocked QA reports independently of any Automation job or pull request.
 
-Test author comments report a verified draft PR. Jira formatting can introduce blank lines, which the review comparison ignores while preserving text and line order. Run one publisher per job at a time. This operator workflow is the first rollout step. Invoking it from AWS events is a separate deployment step.
+Test author comments report a verified draft PR. Jira formatting can introduce blank lines, which the review comparison ignores while preserving text and line order. Run one publisher per job at a time.
+
+### Publish terminal agent reports from AWS
+
+The Jira Feedback Lambda listens for completed Product and QA jobs and for blocked QA jobs in DynamoDB Streams. It checks the selected Story, retrieves the journal record and S3 report, and applies the same verified write path as the operator command. It has no GitHub credentials or model key. Reports for other issues or a different QA snapshot are skipped. The Lambda uses a stable Jira comment marker so retries can reuse a previously written comment.
+
+Deploy with `JiraFeedback=OFF` initially. To enable the pilot, provision these two separate Secrets Manager secrets in the stack region. Each secret stores a JSON object with the bot's `email` and `token`. Apply all three project tags. Populate credentials through the AWS console or an approved secret input tool.
+
+| Secret | Identity |
+| --- | --- |
+| `daymark/jira-refinement` | Refinement bot |
+| `daymark/jira-qa` | QA bot |
+
+Confirm `BotIds` lists Refinement, QA and Test Author in that order. The Lambda verifies the actual identity against the role before writing. After a controlled review, set `JiraFeedback=ON` and trigger a new job. Keep the stack limited to a single approved Story. The deployment does not change the creation-event scope or replay old reports. To recover an earlier report, use the operator command instead of rerunning the agent.
+
+Use the shared stream failure queue to inspect publication failures. Check whether the comment marker already exists and the Story still matches the job before retrying. The Product description update is recoverable when the expected description was already written. The two imported Jira secrets are external to CloudFormation and require independent cleanup.
+
+Human replies still use the explicit comment-ID command. Connecting signed comment events will need to correlate a reply with the active refinement, verify the human author, deduplicate deliveries and limit model invocations.
 
 ### Viewing Daymark
 

@@ -75,3 +75,18 @@ test.each([
   await expect(jira.comment("Not allowed", "new marker")).rejects.toThrow("Story changed");
   expect(comments).toHaveLength(1);
 });
+
+test("[SCRUM-17] AWS verifies the selected bot account before any Jira write", async () => {
+  const story = { ...example, key: "SCRUM-17" };
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    calls.push(new URL(url).pathname);
+    if (url.endsWith("tenant_info"))
+      return Response.json({ cloudId: "55630bf8-9fbf-4bab-bf46-7df60196d267" });
+    return Response.json({ accountId: "wrong-account" });
+  });
+  await expect(reviewJira(story, "qa", {
+    role: "qa", email: "bot@example.invalid", token: "fixture", accountId: "selected-qa",
+  })).rejects.toThrow("Unexpected Jira bot identity");
+  expect(calls).toEqual(["/_edge/tenant_info", "/rest/api/3/myself"]);
+});

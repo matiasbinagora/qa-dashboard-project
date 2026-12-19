@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { assertScope, key, matrix, refinement, sha } from "../../agents/contracts";
-import { reviewJira } from "../../agents/jira";
+import { reviewJira, type ScopedJiraBot } from "../../agents/jira";
 import { dockerAgent } from "../../agents/runtime";
 import { assess, digest, hash, work } from "./protocol";
 
@@ -60,16 +60,17 @@ export async function syncReport(
   id: string,
   role: "product" | "qa",
   evidence: { record: unknown; body: string },
-  options: { publish: boolean; reply?: string; current(): Promise<boolean> },
+  options: { publish: boolean; reply?: string; bot?: ScopedJiraBot; current(): Promise<boolean> },
 ) {
   const report = jiraReport(issue, id, role, evidence);
   if (!options.publish) return { issue, role, state: "verified" };
   if (!(await options.current())) throw Error("Pilot target changed");
 
   if (report.role === "qa") {
-    const jira = await reviewJira(report.story, "qa");
+    const jira = await reviewJira(report.story, "qa", options.bot);
     await jira.comment(report.message, report.marker);
   } else if (options.reply) {
+    if (options.bot) throw Error("Replies require an explicit operator");
     const jira = await reviewJira({ ...report.story, description: report.draft.description }, "product");
     const marker = report.marker + " reply " + options.reply;
     if (await jira.posted(marker)) return { issue, role, state: "published" };
@@ -91,7 +92,7 @@ export async function syncReport(
         throw Error("Reply changed during refinement");
     });
   } else {
-    const jira = await reviewJira(report.story, "product");
+    const jira = await reviewJira(report.story, "product", options.bot);
     await jira.refine(report.draft.description, questions(report.draft), report.marker);
   }
   return { issue, role, state: "published" };
