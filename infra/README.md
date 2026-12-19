@@ -104,11 +104,27 @@ The default command reads AWS, GitHub and Jira. It verifies the report hashes, t
 | --- | --- |
 | No flags beyond the issue and job | Check the original proposal. Exit with a nonzero code if blocked. No model calls or publication. |
 | `--repair` | Allow one additional model call when a proposed test fails. Rebuild the model image first with `docker build -f agents/Dockerfile -t daymark-agent:phase4 .` and set `OPENAI_API_KEY` and `OPENAI_MODEL`. The call includes the approved snapshot, Story, previous proposal, names of failed suites and reset script. Model usage is separate from Fargate launch credits. |
-| `--publish` | Enable a draft PR after complete checks against the exact candidate. The test author bot reports the review link and counts, or the blocked result for failed checks. Invalid inputs and stale evidence abort before writing. |
+| `--publish` | Enable a draft PR after complete checks against the exact candidate. The test author bot reports the review link and counts. Invalid inputs, stale evidence and failed checks abort before writing. |
 
 Combine the flags only when both actions are authorized. Each invocation starts from the AWS reports. A repaired candidate must pass the original scope checks and all suites again. The temporary repository is discarded. The remote branch is specific to the Story and QA job. A retry can reuse an open PR for the identical commit. A conflicting branch or closed PR stops publication. The bot skips a matching comment it already posted. Run one publisher per job at a time.
 
 Review the assertions and the diff before merging. This step cannot merge a PR, mark a Story Done, or override a genuine QA blocker. A changed or expired snapshot needs a fresh handoff. The original SCRUM-15 evidence predates the merged coverage and should now fail the revision check.
+
+### Publish refinement and QA feedback in Jira
+
+Use the same operator command and the existing Jira bot configuration. The AWS tasks still create reports. Run the appropriate command when its job reaches a terminal state. Omit `--publish` to verify the selected report without writing to Jira. For the Product stage, the Story must be in To Do and the stack must already select its key. If Jira assigned the key after the original creation event, use the approved signed replay to produce the Product report.
+
+```bash
+npm run pilot:review -- --issue "$ISSUE" --product --publish
+npm run pilot:review -- --issue "$ISSUE" --product --reply "$JIRA_COMMENT_ID" --publish
+npm run pilot:review -- --issue "$ISSUE" --qa "$QA_JOB_ID" --qa-comment --publish
+```
+
+- Refinement updates the description only while the Story matches the verified input and remains in To Do. The bot comments with numbered open questions or confirms that it has none.
+- The reply command is an explicit model invocation. Use a human comment on the same Story that answers the published questions. Rebuild the local model image before using it. The command verifies the original refinement and rechecks the reply before updating the description. A completed reply is deduplicated. Additional refinement rounds require fresh evidence because the command is bound to the original refined description.
+- QA publishes coverage and blockers through the QA bot. It accepts completed and blocked QA reports independently of any Automation job or pull request.
+
+Test author comments report a verified draft PR. Jira formatting can introduce blank lines, which the review comparison ignores while preserving text and line order. Run one publisher per job at a time. This operator workflow is the first rollout step. Invoking it from AWS events is a separate deployment step.
 
 ### Viewing Daymark
 

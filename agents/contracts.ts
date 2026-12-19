@@ -29,7 +29,7 @@ export function renderDraft(input: unknown) {
     ("AC" + (index + 1) + ": Given " + given + ", when " + when + ", then " + then).replace(/\s+/g, " "),
   );
   return refinement.parse({
-    description: [description.replace(/\s+/g, " "), ...lines].join("\n"),
+    description: [description.trim(), ...lines].join("\n"),
     questions,
   });
 }

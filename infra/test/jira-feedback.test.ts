@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { example, answers } from "../../agents/fixtures";
+import { jiraReport, syncReport } from "../src/jira-feedback";
+import { digest } from "../src/protocol";
+
+const usage = { inputTokens: 1, outputTokens: 1 };
+function evidence(role: "product" | "qa", blocked = false) {
+  const id = digest(example.key + (role === "product" ? "/created" : "/transition-1"));
+  const story = { ...example, status: role === "product" ? "To Do" : "QA AUTOMATION" };
+  const revision = role === "product" ? undefined : "a".repeat(40);
+  const result = role === "product"
+    ? { description: "Improve search.\nAC1: Search by title.", questions: ["Which filter applies?"] }
+    : { rows: answers.qa.rows, blockers: blocked ? ["Clarify expected filters."] : [] };
+  const record = { id, role, story, revision, issue: story.key, taskArn: "task", state: blocked ? "blocked" : "completed" };
+  const body = JSON.stringify({ ...record, revision: revision ?? null, usage, result });
+  return { id, body, record: { ...record, reportHash: digest(body) } };
+}
+
+test("[SCRUM-16] Product report requires the verified creation job", async () => {
+  const product = evidence("product");
+  const report = jiraReport(example.key, product.id, "product", product);
+  assert.equal(report.role, "product");
+  assert.throws(() => jiraReport(example.key, product.id, "product", { ...product, body: product.body + " " }));
+  assert.throws(() => jiraReport("SCRUM-2", product.id, "product", product));
+  assert.deepEqual(await syncReport(example.key, product.id, "product", product, {
+    publish: false, current: async () => { throw Error("Dry run used external state"); },
+  }), { issue: example.key, role: "product", state: "verified" });
+});
+
+test("[SCRUM-16] QA reports independently of Automation and includes genuine blockers", () => {
+  for (const blocked of [false, true]) {
+    const qa = evidence("qa", blocked);
+    const report = jiraReport(example.key, qa.id, "qa", qa);
+    assert.equal(report.role, "qa");
+    assert.equal(report.state, blocked ? "blocked" : "completed");
+    assert.match(report.message, /AC1 · unit · missing/);
+    if (blocked) assert.match(report.message, /Clarify expected filters/);
+  }
+});

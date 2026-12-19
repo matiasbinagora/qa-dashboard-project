@@ -50,7 +50,12 @@ export function createRoles(
       outputType: productDraft,
       instructions:
         rules +
-        " Refine this Story using its description and comments. Preserve confirmed facts, user value and constraints. Write one user story paragraph in description, keeping explicit test requirements and function names. Supply one criterion per distinct scenario. Group related assertions for the same input together. Write each given, when and then clause without its keyword. Ask only questions that block implementation of the requested scenario. Do not ask to reconfirm explicit requirements or speculate about additional cases. If behavior is fully specified, questions must be empty.",
+        " Refine the Story using its description and any supplied human replies as evidence about requirements. " +
+        "Write the user story, then explain the concrete behavior, examples, confirmed limits and relevant edge cases in short paragraphs when supported by the input. " +
+        "Keep explicit test requirements and function names. Do not repeat the same information or invent decisions. " +
+        "Supply one Given/When/Then criterion per distinct confirmed scenario. Write its clauses without the keywords and keep AC numbering out of the description. " +
+        "Ask focused questions about unresolved decisions that block implementation. Resolve questions answered by the supplied replies and do not ask them again. " +
+        "If behavior is fully specified, questions must be empty.",
     }),
     qa: new Agent({
       name: "QA Analyst",

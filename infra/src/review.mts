@@ -13,6 +13,7 @@ import { dockerAgent } from "../../agents/runtime";
 import { openReview, remote } from "./github";
 import { digest, hash } from "./protocol";
 import { assessPair, review } from "./publication";
+import { syncReport } from "./jira-feedback";
 
 function command(tool: string, ...args: string[]) {
   return execFileSync(tool, args, {
@@ -61,7 +62,7 @@ function stackInputs(issue: string) {
   };
 }
 
-function evidence(stack: ReturnType<typeof stackInputs>, id: string, role: "qa" | "automation") {
+function evidence(stack: ReturnType<typeof stackInputs>, id: string, role: "qa" | "automation" | "product") {
   const response = JSON.parse(
     aws(
       "dynamodb",
@@ -75,7 +76,7 @@ function evidence(stack: ReturnType<typeof stackInputs>, id: string, role: "qa" 
   );
   if (!response.Item) throw Error("Missing job");
   const record = unmarshall(response.Item);
-  if (record.snapshotHash !== stack.snapshotHash || record.revision !== stack.revision)
+  if (role !== "product" && (record.snapshotHash !== stack.snapshotHash || record.revision !== stack.revision))
     throw Error("Job does not match the selected snapshot");
   const body = aws(
     "s3",
@@ -94,9 +95,32 @@ async function main() {
       qa: { type: "string" },
       repair: { type: "boolean" },
       publish: { type: "boolean" },
+      product: { type: "boolean" },
+      "qa-comment": { type: "boolean" },
+      reply: { type: "string" },
     },
   });
   const issue = key.parse(values.issue);
+  if (values.product && values["qa-comment"]) throw Error("Select one Jira report role");
+  if (values.reply && (!values.product || !values.publish || !/^\d{1,20}$/.test(values.reply)))
+    throw Error("Use a Jira comment ID with --product and --publish");
+  if (values.product || values["qa-comment"]) {
+    if (values.repair || (values.product && values.qa)) throw Error("Unexpected report options");
+    const role = values.product ? "product" : "qa";
+    const jobId = values.product ? digest(issue + "/created") : hash.parse(values.qa);
+    const stack = stackInputs(issue);
+    const result = await syncReport(issue, jobId, role, evidence(stack, jobId, role), {
+      publish: values.publish ?? false,
+      reply: values.reply,
+      current: async () => {
+        const live = stackInputs(issue);
+        return live.table === stack.table && live.bucket === stack.bucket &&
+          live.revision === stack.revision && live.snapshotHash === stack.snapshotHash;
+      },
+    });
+    console.log(JSON.stringify(result));
+    return;
+  }
   const id = hash.parse(values.qa);
   if (
     git(["remote", "get-url", "origin"]) !== remote ||
@@ -160,7 +184,10 @@ async function main() {
               })
           : undefined,
         publish: async (head, summary) => openReview(issue, base, head, ref, summary, git, gh),
-        comment: (message) => jira.comment(message, "Daymark review " + id + " " + digest(message)),
+        comment: async (message) => {
+          if (message.startsWith("Review required. "))
+            await jira.comment(message, "Daymark review " + id + " " + digest(message));
+        },
       },
       values.publish,
     );

@@ -7,7 +7,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("[SCRUM-15] only the test author comments, retries deduplicate and a changed Story stops writes", async () => {
+test.each([
+  ["automation", "TEST_AUTHOR", "QA AUTOMATION"],
+  ["qa", "QA", "QA AUTOMATION"],
+  ["product", "REFINEMENT", "To Do"],
+] as const)("[SCRUM-16] %s uses its own bot and stops writes if the Story changes", async (role, identity, status) => {
   const site = "https://binagora-matias.atlassian.net";
   vi.stubEnv("JIRA_URL", site);
   vi.stubEnv("JIRA_PROJECT_KEY", "SCRUM");
@@ -16,12 +20,12 @@ test("[SCRUM-15] only the test author comments, retries deduplicate and a change
     vi.stubEnv("JIRA_" + name + "_BOT_API_TOKEN", "fixture");
   }
   const comments: unknown[] = [];
-  const story = { ...example, key: "SCRUM-15" };
+  const story = { ...example, key: "SCRUM-16", status, description: "First line\n\nSecond line" };
   const fields = {
     summary: story.summary,
     labels: story.labels,
-    status: { name: "QA AUTOMATION" },
-    description: { type: "doc", content: [{ type: "text", text: story.description }] },
+    status: { name: status },
+    description: { type: "doc", content: [{ type: "text", text: "First line\nSecond line" }] },
     project: { key: "SCRUM" },
     issuetype: { name: "Story" },
   };
@@ -32,19 +36,41 @@ test("[SCRUM-15] only the test author comments, retries deduplicate and a change
     const auth = new Headers(init.headers).get("Authorization")!;
     const accountId = Buffer.from(auth.slice(6), "base64").toString().split(":")[0];
     if (url.endsWith("/myself")) return Response.json({ accountId });
-    expect(url).toContain("/issue/SCRUM-15");
+    expect(url).toContain("/issue/SCRUM-16");
+    if (init.method === "PUT") {
+      expect(role).toBe("product");
+      expect(accountId).toBe("REFINEMENT");
+      fields.description = JSON.parse(String(init.body)).fields.description;
+      return Response.json({});
+    }
     if (init.method === "POST") {
       expect(url.endsWith("/comment")).toBe(true);
-      expect(accountId).toBe("TEST_AUTHOR");
+      expect(accountId).toBe(identity);
       comments.push({ ...JSON.parse(String(init.body)), author: { accountId } });
       return Response.json({});
     }
+    if (url.endsWith("/comment/7"))
+      return Response.json({id:"7", body:{type:"doc",content:[{text:"Open only."}]},
+        updated:"updated",author:{accountId:"human",accountType:"atlassian"}});
+    if (url.endsWith("/comment/8"))
+      return Response.json({id:"8", body:{type:"doc",content:[{text:"Automated"}]},
+        updated:"updated",author:{accountId:"QA",accountType:"atlassian"}});
     if (url.includes("/comment?")) return Response.json({ total: comments.length, comments });
     return Response.json({ fields });
   });
-  const jira = await reviewJira(story);
-  await jira.comment("Review required", "marker");
-  await jira.comment("Review required", "marker");
+  const jira = await reviewJira(story, role);
+  expect(await jira.current()).toBe(true);
+  if (role === "product") {
+    const draft = "Updated story\nAC1: Search open tasks.";
+    await jira.refine(draft, "Which filter applies?", "marker");
+    await jira.refine(draft, "Which filter applies?", "marker");
+    expect((await jira.reply("7")).text).toBe("Open only.");
+    await expect(jira.reply("8")).rejects.toThrow("Expected a human reply");
+  } else {
+    await jira.comment("Review required", "marker");
+    await jira.comment("Review required", "marker");
+    await expect(jira.refine("AC1: Search", "Question", "new marker")).rejects.toThrow("scope violation");
+  }
   fields.labels = ["agent-pilot", "foundation"];
   await expect(jira.comment("Not allowed", "new marker")).rejects.toThrow("Story changed");
   expect(comments).toHaveLength(1);
