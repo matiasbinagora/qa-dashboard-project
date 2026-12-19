@@ -65,18 +65,22 @@ async function jiraClient() {
   return { api, bots };
 }
 
-// Publication can comment on the supplied Story only.
-export async function reviewJira(expected: Story) {
+function comparableDescription(value: string) {
+  return value.split(/\r?\n/).filter(line => line.trim()).join("\n");
+}
+
+// All writes stay on the supplied Story and use the corresponding dedicated bot.
+export async function reviewJira(expected: Story, role: Role = "automation") {
   const issue = key.parse(expected.key);
   assertScope(expected, issue);
   const { api, bots } = await jiraClient();
   const path = "/issue/" + issue;
-  async function current() {
+  async function matches(description: string) {
     const { fields } = z
       .object({
         fields: z.object({
           summary: z.string(),
-          description: adf,
+          description: adf.nullable(),
           labels: z.array(z.string()),
           status: z.object({ name: z.string() }),
           project: z.object({ key: z.string() }),
@@ -87,26 +91,45 @@ export async function reviewJira(expected: Story) {
     return (
       fields.project.key === "SCRUM" &&
       fields.issuetype.name === "Story" &&
-      fields.status.name === "QA AUTOMATION" &&
+      fields.status.name === (role === "product" ? "To Do" : "QA AUTOMATION") &&
       fields.labels.includes("agent-pilot") &&
       !fields.labels.includes("foundation") &&
       fields.summary === expected.summary &&
-      plain(fields.description) === expected.description
+      comparableDescription(fields.description ? plain(fields.description) : "") === comparableDescription(description)
     );
   }
-  async function comment(message: string, marker: string) {
-    if (!(await current())) throw Error("Story changed before comment");
-    const page = commentList.parse(await api("automation", path + "/comment?maxResults=100"));
+  const current = () => matches(expected.description);
+  async function posted(marker: string) {
+    const page = commentList.parse(await api(role, path + "/comment?maxResults=100"));
     if (page.total !== page.comments.length) throw Error("Incomplete comment history");
-    if (
-      page.comments.some(
-        (c) => c.author.accountId === bots.automation && plain(c.body).split("\n").includes(marker),
-      )
-    )
-      return;
-    await api("automation", path + "/comment", "POST", { body: document(message + "\n" + marker) });
+    return page.comments.some(c => c.author.accountId === bots[role] &&
+      plain(c.body).split("\n").includes(marker));
   }
-  return { current, comment };
+  async function comment(message: string, marker: string, description = expected.description) {
+    if (await posted(marker)) return;
+    if (!(await matches(description))) throw Error("Story changed before comment");
+    await api(role, path + "/comment", "POST", { body: document(message + "\n" + marker) });
+  }
+  async function refine(description: string, message: string, marker: string, beforeWrite?: () => Promise<void>) {
+    if (role !== "product" || !criteria(description).length) throw Error("Refinement scope violation");
+    if (await posted(marker)) return;
+    if (!(await matches(description))) {
+      if (!(await current())) throw Error("Story changed before refinement");
+      await beforeWrite?.();
+      await api("product", path, "PUT", { fields: { description: document(description) } });
+    }
+    await comment(message, marker, description);
+  }
+  async function reply(id: string) {
+    if (role !== "product" || !/^\d{1,20}$/.test(id)) throw Error("Invalid reply scope");
+    const result = z.object({
+      id: z.literal(id), body: adf, updated: z.string(),
+      author: z.object({ accountId: z.string(), accountType: z.literal("atlassian") }),
+    }).parse(await api("product", path + "/comment/" + id));
+    if (Object.values(bots).includes(result.author.accountId)) throw Error("Expected a human reply");
+    return { text: z.string().trim().min(1).max(8000).parse(plain(result.body)), updated: result.updated };
+  }
+  return { current, comment, refine, reply, posted };
 }
 
 export async function jiraPilot() {
