@@ -107,12 +107,14 @@ test("[SCRUM-15] publish a draft once and reject a changed remote branch", () =>
   const head = "a".repeat(40);
   let remoteHead = "";
   let created = 0;
+  const branch = "qa/" + example.key + "-" + qaId.slice(0,16);
   const url = "https://github.com/matiasbinagora/qa-dashboard-project/pull/123";
-  const git = ([command, , ref]: string[]) => {
+  const git = ([command, , ref, destination]: string[]) => {
     if (command === "rev-parse" || ref === "refs/heads/main") return revision;
     if (command === "ls-remote") return remoteHead;
+    if (command === "diff") return "A\t" + answers.automation.files[0].path;
     assert.equal(command, "push");
-    assert.equal(ref, head + ":refs/heads/qa/fixture");
+    assert.equal(destination, head + ":refs/heads/" + branch);
     remoteHead = head;
     return "";
   };
@@ -122,12 +124,17 @@ test("[SCRUM-15] publish a draft once and reject a changed remote branch", () =>
     created++;
     return url;
   };
-  const publish = () => openReview(example.key, revision, head, "qa/fixture", "All passed", git, gh);
+  const publish = () => openReview(example.key, revision, head, branch, "All passed", git, gh, [
+    {label:"QA report",href:"https://s3.console.aws.amazon.com/s3/object/example"},
+  ]);
+  assert.throws(() => openReview(example.key, revision, head, "main", "All passed", git, gh), /dedicated QA/);
   assert.equal(publish(), url);
   assert.equal(publish(), url);
   remoteHead = "c".repeat(40);
   assert.throws(publish, /Remote branch differs/);
   assert.equal(created, 1);
+  assert.throws(() => openReview(example.key, revision, head, branch, "All passed",
+    args => args[0] === "diff" ? "M\tlib/tasks.ts" : git(args), gh), /test additions only/);
 });
 
 test("[SCRUM-15] repair one failed proposal and publish only the rechecked SHA", async () => {

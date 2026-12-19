@@ -2,6 +2,8 @@ import { z } from "zod";
 import { assertScope, key, matrix, refinement, sha } from "../../agents/contracts";
 import { reviewJira, type ScopedJiraBot } from "../../agents/jira";
 import { dockerAgent } from "../../agents/runtime";
+import type { ArtifactLink, BotComment } from "../../agents/jira-format";
+import { replyLink, revisionLink } from "./artifact-links";
 import { assess, digest, hash, work } from "./protocol";
 
 const terminalJob = work.extend({
@@ -40,19 +42,22 @@ export function jiraReport(
   const lines = report.rows.map(r =>
     "AC" + r.criterion + " · " + r.suite + " · " + r.status + " — " + r.rationale);
   const revision = sha.parse(job.revision);
-  const title = state === "blocked" ? "QA blocked at " : "QA coverage at ";
-  return { role, story, marker, message: [
-    title + revision, ...lines,
-    ...report.blockers.map(blocker => "Blocker — " + blocker),
-  ].join("\n"), state } as const;
+  const message: BotComment = {
+    title: state === "blocked" ? "QA review blocked" : "QA coverage review",
+    sections: [
+      { heading: "Acceptance criteria and coverage", items: lines },
+      { heading: "Blockers", items: report.blockers },
+    ],
+    links: [revisionLink(revision)],
+  };
+  return { role, story, marker, message, state } as const;
 }
 
-function questions(draft: z.infer<typeof refinement>, replied = false) {
+function questions(draft: z.infer<typeof refinement>, links: ArtifactLink[], replied = false): BotComment {
   const title = replied ? "Refinement updated after your reply." : "Story refinement published.";
   return draft.questions.length
-    ? [title, "Open questions", ...draft.questions.map((question, index) => (index + 1) + ". " + question),
-        "Reply here with answers to the numbered questions."].join("\n")
-    : title + " There are no open questions.";
+    ? { title, sections: [{ heading: "Open questions", items: draft.questions, ordered: true }], links }
+    : { title, sections: [{ items: ["There are no open questions."] }], links };
 }
 
 export async function syncReport(
@@ -60,15 +65,16 @@ export async function syncReport(
   id: string,
   role: "product" | "qa",
   evidence: { record: unknown; body: string },
-  options: { publish: boolean; reply?: string; bot?: ScopedJiraBot; current(): Promise<boolean> },
+  options: { publish: boolean; reply?: string; bot?: ScopedJiraBot; artifact?: ArtifactLink; current(): Promise<boolean> },
 ) {
   const report = jiraReport(issue, id, role, evidence);
   if (!options.publish) return { issue, role, state: "verified" };
   if (!(await options.current())) throw Error("Pilot target changed");
+  const artifacts = options.artifact ? [options.artifact] : [];
 
   if (report.role === "qa") {
     const jira = await reviewJira(report.story, "qa", options.bot);
-    await jira.comment(report.message, report.marker);
+    await jira.comment({...report.message, links: [...report.message.links ?? [], ...artifacts]}, report.marker);
   } else if (options.reply) {
     if (options.bot) throw Error("Replies require an explicit operator");
     const jira = await reviewJira({ ...report.story, description: report.draft.description }, "product");
@@ -85,7 +91,7 @@ export async function syncReport(
         comments: ["Previous questions\n" + report.draft.questions.join("\n"), "Human reply\n" + answer.text],
       },
     }));
-    await jira.refine(next.description, questions(next, true), marker, async () => {
+    await jira.refine(next.description, questions(next, [...artifacts, replyLink(issue, options.reply)], true), marker, async () => {
       if (!(await options.current())) throw Error("Pilot target changed");
       const latest = await jira.reply(options.reply!);
       if (latest.updated !== answer.updated || latest.text !== answer.text)
@@ -93,7 +99,7 @@ export async function syncReport(
     });
   } else {
     const jira = await reviewJira(report.story, "product", options.bot);
-    await jira.refine(report.draft.description, questions(report.draft), report.marker);
+    await jira.refine(report.draft.description, questions(report.draft, artifacts), report.marker);
   }
   return { issue, role, state: "published" };
 }

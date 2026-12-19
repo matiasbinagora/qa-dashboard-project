@@ -14,6 +14,7 @@ import { openReview, remote } from "./github";
 import { digest, hash } from "./protocol";
 import { assessPair, review } from "./publication";
 import { syncReport } from "./jira-feedback";
+import { reportLink, revisionLink } from "./artifact-links";
 
 function command(tool: string, ...args: string[]) {
   return execFileSync(tool, args, {
@@ -111,6 +112,7 @@ async function main() {
     const stack = stackInputs(issue);
     const result = await syncReport(issue, jobId, role, evidence(stack, jobId, role), {
       publish: values.publish ?? false,
+      artifact: reportLink(stack.bucket, role, jobId),
       reply: values.reply,
       current: async () => {
         const live = stackInputs(issue);
@@ -139,6 +141,10 @@ async function main() {
   console.log("Verified both reports and Git snapshot for", issue, base);
   if (mainHead() !== base) throw Error("Stale snapshot. Run QA again on current main.");
   const jira = await reviewJira(pair.story);
+  const artifacts = [
+    revisionLink(base), reportLink(stack.bucket, "qa", id),
+    reportLink(stack.bucket, "automation", digest(id + "/automation")),
+  ];
   const objects = git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
   const timestamp = git(["show", "-s", "--format=%cI", base]);
   const ref = "qa/" + issue + "-" + id.slice(0, 16);
@@ -183,10 +189,13 @@ async function main() {
                 repair: { ...feedback, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
               })
           : undefined,
-        publish: async (head, summary) => openReview(issue, base, head, ref, summary, git, gh),
-        comment: async (message) => {
-          if (message.startsWith("Review required. "))
-            await jira.comment(message, "Daymark review " + id + " " + digest(message));
+        publish: async (head, summary) => openReview(issue, base, head, ref, summary, git, gh, artifacts),
+        comment: async (title, publication) => {
+          if (publication) await jira.comment(
+            { title, sections: [{ heading: "Test verification", items: publication.summary.split("\n") }],
+              links: [{ label: "Review the draft pull request", href: publication.url }, ...artifacts] },
+            "Daymark review " + id + " " + digest(publication.url),
+          );
         },
       },
       values.publish,

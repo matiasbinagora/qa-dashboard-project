@@ -60,7 +60,7 @@ export interface ReviewPorts {
   checks(head: string): Promise<Report[]>;
   repair?(feedback: Failure): Promise<unknown>;
   publish(head: string, summary: string): Promise<string>;
-  comment(message: string): Promise<void>;
+  comment(message: string, publication?: { url: string; summary: string }): Promise<void>;
 }
 
 export async function review(pair: Pair, ports: ReviewPorts, publish = false) {
@@ -103,7 +103,7 @@ export async function review(pair: Pair, ports: ReviewPorts, publish = false) {
     if (verify(head, expected, reports)) {
       if (!publish) return { state: "verified", head, summary, attempt };
       const url = await ports.publish(head, summary);
-      await ports.comment(["Review required. " + url, "Verified commit " + head, summary].join("\n"));
+      await ports.comment("Test proposal ready for review", { url, summary });
       return { state: "review", head, summary, attempt, url };
     }
 
