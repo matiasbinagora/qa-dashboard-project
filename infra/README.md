@@ -124,7 +124,9 @@ npm run pilot:review -- --issue "$ISSUE" --qa "$QA_JOB_ID" --qa-comment --publis
 - The reply command is an explicit model invocation. Use a human comment on the same Story that answers the published questions. Rebuild the local model image before using it. The command verifies the original refinement and rechecks the reply before updating the description. A completed reply is deduplicated. Additional refinement rounds require fresh evidence because the command is bound to the original refined description.
 - QA publishes coverage and blockers through the QA bot. It accepts completed and blocked QA reports independently of any Automation job or pull request.
 
-Test author comments report a verified draft PR. Jira formatting can introduce blank lines, which the review comparison ignores while preserving text and line order. Run one publisher per job at a time.
+Test author comments link to the verified draft PR, analyzed GitHub revision and report objects. Refinement and QA comments use Jira sections, lists and named links. S3 links open the console and require the reader's existing AWS permissions. Report storage stays private.
+
+The publisher pushes only a dedicated branch for the selected Story and job, then opens a draft PR. Direct pushes to the base branch are rejected. If GitHub fails after a branch is created, retry with the same job and checked commit to open or reuse its PR. Jira formatting can introduce blank lines, which the review comparison ignores while preserving text and line order. Run one publisher per job at a time.
 
 ### Publish terminal agent reports from AWS
 

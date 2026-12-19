@@ -34,7 +34,8 @@ test("[SCRUM-16] QA reports independently of Automation and includes genuine blo
     const report = jiraReport(example.key, qa.id, "qa", qa);
     assert.equal(report.role, "qa");
     assert.equal(report.state, blocked ? "blocked" : "completed");
-    assert.match(report.message, /AC1 · unit · missing/);
-    if (blocked) assert.match(report.message, /Clarify expected filters/);
+    assert.match(report.message.sections![0].items[0], /AC1 · unit · missing/);
+    assert.equal(report.message.links?.[0].label, "Analyzed revision aaaaaaa");
+    if (blocked) assert.deepEqual(report.message.sections![1].items, ["Clarify expected filters."]);
   }
 });

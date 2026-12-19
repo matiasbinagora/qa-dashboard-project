@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assertScope, key, storySchema, type Role, type Story } from "./contracts";
+import { commentDocument, type BotComment } from "./jira-format";
 
 const site = "https://binagora-matias.atlassian.net";
 const label = "daymark-phase5";
@@ -111,12 +112,12 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     return page.comments.some(c => c.author.accountId === bots[role] &&
       plain(c.body).split("\n").includes(marker));
   }
-  async function comment(message: string, marker: string, description = expected.description) {
+  async function comment(message: string | BotComment, marker: string, description = expected.description) {
     if (await posted(marker)) return;
     if (!(await matches(description))) throw Error("Story changed before comment");
-    await api(role, path + "/comment", "POST", { body: document(message + "\n" + marker) });
+    await api(role, path + "/comment", "POST", { body: commentDocument(message, marker) });
   }
-  async function refine(description: string, message: string, marker: string, beforeWrite?: () => Promise<void>) {
+  async function refine(description: string, message: string | BotComment, marker: string, beforeWrite?: () => Promise<void>) {
     if (role !== "product" || !criteria(description).length) throw Error("Refinement scope violation");
     if (await posted(marker)) return;
     if (!(await matches(description))) {
