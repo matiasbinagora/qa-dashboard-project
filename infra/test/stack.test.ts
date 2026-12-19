@@ -61,7 +61,13 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   }
   template.hasParameter("PilotIssue", { Default: "OFF" });
   template.hasParameter("LaunchLimit", { Default: 9, MaxValue: 30 });
-  template.resourceCountIs("AWS::Lambda::Function", 4);
+  template.hasParameter("JiraFeedback", { Default: "OFF" });
+  template.resourceCountIs("AWS::Lambda::Function", 5);
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "jira-publisher.publish",
+    ReservedConcurrentExecutions: 1,
+    Environment: { Variables: { JIRA_FEEDBACK: { Ref: "JiraFeedback" } } },
+  });
   template.resourceCountIs("AWS::ECS::TaskDefinition", 4);
   for (const type of [
     "AWS::ECS::Service",
@@ -97,7 +103,7 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     SqsManagedSseEnabled: true,
     RedrivePolicy: { maxReceiveCount: 10 },
   });
-  template.resourceCountIs("AWS::Lambda::EventSourceMapping", 2);
+  template.resourceCountIs("AWS::Lambda::EventSourceMapping", 3);
   template.hasResourceProperties("AWS::Events::Rule", {
     EventPattern: { detail: { lastStatus: ["STOPPED"] } },
   });

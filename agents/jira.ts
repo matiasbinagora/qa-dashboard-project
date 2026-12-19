@@ -31,8 +31,11 @@ export function criteria(description: string) {
   return lines.map((line) => line[2].trim());
 }
 
-async function jiraClient() {
-  if (process.env.JIRA_PROJECT_KEY !== "SCRUM" || new URL(process.env.JIRA_URL ?? "").origin !== site)
+type BotCredentials = { email: string; token: string };
+export type ScopedJiraBot = BotCredentials & { role: Role; accountId: string };
+
+async function jiraClient(scoped?: ScopedJiraBot) {
+  if (!scoped && (process.env.JIRA_PROJECT_KEY !== "SCRUM" || new URL(process.env.JIRA_URL ?? "").origin !== site))
     throw Error("Invalid Jira site");
   const tenant = await fetch(site + "/_edge/tenant_info", {
     redirect: "error",
@@ -41,8 +44,9 @@ async function jiraClient() {
   if ((await tenant.json()).cloudId !== "55630bf8-9fbf-4bab-bf46-7df60196d267")
     throw Error("Unexpected Jira tenant");
   async function api(role: Role, path: string, method = "GET", body?: unknown): Promise<unknown> {
-    const email = process.env[names[role] + "_EMAIL"],
-      token = process.env[names[role] + "_API_TOKEN"];
+    if (scoped && scoped.role !== role) throw Error("Unexpected Jira bot role");
+    const email = scoped?.email ?? process.env[names[role] + "_EMAIL"],
+      token = scoped?.token ?? process.env[names[role] + "_API_TOKEN"];
     if (!email || !token) throw Error("Missing bot configuration");
     const r = await fetch(site + "/rest/api/3" + path, {
       method,
@@ -58,10 +62,11 @@ async function jiraClient() {
     if (!r.ok) throw Error("Jira " + role + " " + method + " returned " + r.status);
     return r.status === 204 ? null : r.json();
   }
-  const bots = {} as Record<Role, string>;
-  for (const role of Object.keys(names) as Role[])
+  const bots: Partial<Record<Role, string>> = {};
+  for (const role of scoped ? [scoped.role] : Object.keys(names) as Role[])
     bots[role] = z.object({ accountId: z.string() }).parse(await api(role, "/myself")).accountId;
-  if (new Set(Object.values(bots)).size !== 3) throw Error("Expected three distinct bot identities");
+  if (scoped ? bots[scoped.role] !== scoped.accountId : new Set(Object.values(bots)).size !== 3)
+    throw Error("Unexpected Jira bot identity");
   return { api, bots };
 }
 
@@ -70,10 +75,11 @@ function comparableDescription(value: string) {
 }
 
 // All writes stay on the supplied Story and use the corresponding dedicated bot.
-export async function reviewJira(expected: Story, role: Role = "automation") {
+export async function reviewJira(expected: Story, role: Role = "automation", scoped?: ScopedJiraBot) {
   const issue = key.parse(expected.key);
   assertScope(expected, issue);
-  const { api, bots } = await jiraClient();
+  if (scoped && scoped.role !== role) throw Error("Unexpected Jira bot role");
+  const { api, bots } = await jiraClient(scoped);
   const path = "/issue/" + issue;
   async function matches(description: string) {
     const { fields } = z
@@ -87,7 +93,7 @@ export async function reviewJira(expected: Story, role: Role = "automation") {
           issuetype: z.object({ name: z.string() }),
         }),
       })
-      .parse(await api("qa", path + "?fields=summary,description,labels,status,project,issuetype"));
+      .parse(await api(scoped?.role ?? "qa", path + "?fields=summary,description,labels,status,project,issuetype"));
     return (
       fields.project.key === "SCRUM" &&
       fields.issuetype.name === "Story" &&
@@ -121,7 +127,7 @@ export async function reviewJira(expected: Story, role: Role = "automation") {
     await comment(message, marker, description);
   }
   async function reply(id: string) {
-    if (role !== "product" || !/^\d{1,20}$/.test(id)) throw Error("Invalid reply scope");
+    if (scoped || role !== "product" || !/^\d{1,20}$/.test(id)) throw Error("Invalid reply scope");
     const result = z.object({
       id: z.literal(id), body: adf, updated: z.string(),
       author: z.object({ accountId: z.string(), accountType: z.literal("atlassian") }),

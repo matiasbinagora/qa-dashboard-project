@@ -8,8 +8,11 @@ export function stage() {
   const dir = mkdtempSync(resolve(tmpdir(), "daymark-cdk-"));
   const lambda = resolve(dir, "lambda");
   buildSync({
-    entryPoints: [resolve(__dirname, "handlers.ts")],
-    outfile: resolve(lambda, "index.js"),
+    entryPoints: {
+      index: resolve(__dirname, "handlers.ts"),
+      "jira-publisher": resolve(__dirname, "jira-publisher.ts"),
+    },
+    outdir: lambda,
     platform: "node",
     target: "node22",
     format: "cjs",
