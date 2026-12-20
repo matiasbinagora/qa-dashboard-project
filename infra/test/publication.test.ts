@@ -1,9 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync, verify } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { answers, example } from "../../agents/fixtures";
 import { assessPair, review, type ReviewPorts } from "../src/publication";
 import { digest } from "../src/protocol";
-import { openReview } from "../src/github";
+import { botLogin, openReview, repo } from "../src/github";
+import { githubPublisher } from "../src/github-app";
 
 const revision = "1".repeat(40);
 const files = { "lib/tasks.ts": "export const visibleTasks = () => []" };
@@ -103,7 +108,7 @@ test("[SCRUM-15] a repair may not overwrite application code", async () => {
   assert.deepEqual(events, []);
 });
 
-test("[SCRUM-15] publish a draft once and reject a changed remote branch", () => {
+test("[SCRUM-15] publish one bot-authored draft and reject conflicting publication", async () => {
   const head = "a".repeat(40);
   let remoteHead = "";
   let created = 0;
@@ -118,23 +123,83 @@ test("[SCRUM-15] publish a draft once and reject a changed remote branch", () =>
     remoteHead = head;
     return "";
   };
-  const gh = (...args: string[]) => {
-    if (args[1] === "list") return JSON.stringify(created ? [{ headRefOid: head, state: "OPEN", url }] : []);
-    assert.ok(args.includes("--draft"));
+  let author = botLogin;
+  const api = async (path: string, body?: object) => {
+    const pr = { head: { sha: head }, state: "open", html_url: url, user: { login: author }, draft: true };
+    if (path.startsWith("pulls?")) {
+      const query = new URLSearchParams(path.slice("pulls?".length));
+      assert.equal(query.get("head"), "matiasbinagora:" + branch);
+      return created ? [pr] : [];
+    }
+    assert.equal(path, "pulls");
+    assert.equal((body as { draft: boolean }).draft, true);
     created++;
-    return url;
+    return pr;
   };
-  const publish = () => openReview(example.key, revision, head, branch, "All passed", git, gh, [
+  const publisher = { api, gitRemote: git };
+  const publish = () => openReview(example.key, revision, head, branch, "All passed", git, publisher, [
     {label:"QA report",href:"https://s3.console.aws.amazon.com/s3/object/example"},
   ]);
-  assert.throws(() => openReview(example.key, revision, head, "main", "All passed", git, gh), /dedicated QA/);
-  assert.equal(publish(), url);
-  assert.equal(publish(), url);
+  await assert.rejects(openReview(example.key, revision, head, "main", "All passed", git, publisher), /dedicated QA/);
+  assert.equal(await publish(), url);
+  assert.equal(await publish(), url);
+  author = "matiasbinagora";
+  await assert.rejects(publish, /Existing PR requires review/);
   remoteHead = "c".repeat(40);
-  assert.throws(publish, /Remote branch differs/);
+  await assert.rejects(publish, /Remote branch differs/);
   assert.equal(created, 1);
-  assert.throws(() => openReview(example.key, revision, head, branch, "All passed",
-    args => args[0] === "diff" ? "M\tlib/tasks.ts" : git(args), gh), /test additions only/);
+  await assert.rejects(openReview(example.key, revision, head, branch, "All passed",
+    args => args[0] === "diff" ? "M\tlib/tasks.ts" : git(args), publisher), /test additions only/);
+});
+
+test("[SCRUM-15] publisher requests and checks an installation token limited to this repository", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "github-app-test-"));
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const keyFile = join(dir, "test.pem");
+  writeFileSync(keyFile, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+  const appId = process.env.QA_GITHUB_APP_ID;
+  const keyPath = process.env.QA_GITHUB_APP_KEY_FILE;
+  t.after(() => {
+    if (appId === undefined) delete process.env.QA_GITHUB_APP_ID;
+    else process.env.QA_GITHUB_APP_ID = appId;
+    if (keyPath === undefined) delete process.env.QA_GITHUB_APP_KEY_FILE;
+    else process.env.QA_GITHUB_APP_KEY_FILE = keyPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  process.env.QA_GITHUB_APP_ID = "123";
+  process.env.QA_GITHUB_APP_KEY_FILE = keyFile;
+
+  const paths: string[] = [];
+  const permissions = { contents: "write", pull_requests: "write" };
+  let granted = [repo];
+  t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.origin, "https://api.github.com");
+    paths.push(url.pathname);
+    const authorization = new Headers(options.headers).get("authorization")!;
+    if (url.pathname.endsWith("/pulls")) {
+      assert.equal(authorization, "Bearer test-installation-token");
+      return Response.json([]);
+    }
+    const [header, payload, signature] = authorization.slice("Bearer ".length).split(".");
+    assert.ok(verify("RSA-SHA256", Buffer.from(header + "." + payload), publicKey, Buffer.from(signature, "base64url")));
+    assert.equal(JSON.parse(Buffer.from(payload, "base64url").toString()).iss, "123");
+    if (url.pathname.endsWith("/installation"))
+      return Response.json({ id: 42, app_slug: "cli-qa-agent", target_type: "User", account: { login: "matiasbinagora" } });
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(String(options.body)), { repositories: ["qa-dashboard-project"], permissions });
+    return Response.json({
+      token: "test-installation-token",
+      permissions: { ...permissions, metadata: "read" },
+      repositories: granted.map(full_name => ({ full_name })),
+    });
+  });
+
+  const publisher = await githubPublisher();
+  assert.deepEqual(await publisher.api("pulls"), []);
+  assert.deepEqual(paths, ["/repos/" + repo + "/installation", "/app/installations/42/access_tokens", "/repos/" + repo + "/pulls"]);
+  granted = [repo, "matiasbinagora/another-repo"];
+  await assert.rejects(githubPublisher());
 });
 
 test("[SCRUM-15] repair one failed proposal and publish only the rechecked SHA", async () => {

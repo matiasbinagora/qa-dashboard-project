@@ -10,7 +10,8 @@ import { key, sha } from "../../agents/contracts";
 import { reviewJira } from "../../agents/jira";
 import { branch, git, snapshot } from "../../agents/repository";
 import { dockerAgent } from "../../agents/runtime";
-import { openReview, remote } from "./github";
+import { botLogin, openReview, remote } from "./github";
+import { botEmail, githubPublisher } from "./github-app";
 import { digest, hash } from "./protocol";
 import { assessPair, review } from "./publication";
 import { syncReport } from "./jira-feedback";
@@ -36,7 +37,6 @@ const aws = (...args: string[]) =>
     "json",
     ...args,
   );
-const gh = (...args: string[]) => command("gh", ...args).trim();
 const mainHead = () => sha.parse(git(["ls-remote", remote, "refs/heads/main"]).split("\t")[0]);
 
 function stackInputs(issue: string) {
@@ -124,11 +124,7 @@ async function main() {
     return;
   }
   const id = hash.parse(values.qa);
-  if (
-    git(["remote", "get-url", "origin"]) !== remote ||
-    gh("api", "user", "--jq", ".login") !== "matiasbinagora"
-  )
-    throw Error("Unexpected repository or GitHub identity");
+  if (git(["remote", "get-url", "origin"]) !== remote) throw Error("Unexpected repository");
   const stack = stackInputs(issue);
   const base = stack.revision;
   const pair = assessPair(
@@ -155,11 +151,11 @@ async function main() {
     Object.assign(process.env, {
       GIT_DIR: dir,
       GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
-      GIT_AUTHOR_NAME: "Daymark QA",
-      GIT_AUTHOR_EMAIL: "qa@example.invalid",
+      GIT_AUTHOR_NAME: botLogin,
+      GIT_AUTHOR_EMAIL: botEmail,
       GIT_AUTHOR_DATE: timestamp,
-      GIT_COMMITTER_NAME: "Daymark QA",
-      GIT_COMMITTER_EMAIL: "qa@example.invalid",
+      GIT_COMMITTER_NAME: botLogin,
+      GIT_COMMITTER_EMAIL: botEmail,
       GIT_COMMITTER_DATE: timestamp,
     });
     const result = await review(
@@ -189,7 +185,8 @@ async function main() {
                 repair: { ...feedback, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
               })
           : undefined,
-        publish: async (head, summary) => openReview(issue, base, head, ref, summary, git, gh, artifacts),
+        publish: async (head, summary) =>
+          openReview(issue, base, head, ref, summary, git, await githubPublisher(), artifacts),
         comment: async (title, publication) => {
           if (publication) await jira.comment(
             { title, sections: [{ heading: "Test verification", items: publication.summary.split("\n") }],
