@@ -40,6 +40,7 @@ export function stage() {
     "infra/package-lock.json",
     "infra/src/protocol.ts",
     "infra/src/worker.mts",
+    "infra/src/worker-diagnostics.ts",
   ]);
   const demo = image("Demo", [
     "app/actions.ts",

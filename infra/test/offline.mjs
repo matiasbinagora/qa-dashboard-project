@@ -5,6 +5,8 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 
 const role = process.env.ROLE;
+const invalidCoverage = process.env.DAYMARK_FIXTURE_INVALID_COVERAGE === "1";
+assert.ok(!invalidCoverage || role === "qa");
 const id = "a".repeat(64);
 const revision = "b".repeat(40);
 const issue = "SCRUM-99";
@@ -59,6 +61,9 @@ const answers = {
   },
 };
 assert.ok(Object.hasOwn(answers, role));
+if (invalidCoverage) {
+  answers.qa.rows = [{ ...gap, status: "covered", scenario: "private fixture text" }];
+}
 let reported = false;
 const server = createServer(async (req, res) => {
   const chunks = [];
@@ -96,6 +101,7 @@ const server = createServer(async (req, res) => {
       },
     });
   if (req.method === "PUT" && path === "/fixture/reports/" + role + "/" + id + ".json") {
+    assert.ok(!invalidCoverage, "Invalid coverage must never write a report");
     const body = Buffer.concat(chunks);
     assert.equal(req.headers["x-amz-checksum-sha256"], createHash("sha256").update(body).digest("base64"));
     assert.equal(req.headers["if-none-match"], "*");
@@ -131,5 +137,5 @@ Object.assign(process.env, {
   TSX_DISABLE_CACHE: "1",
 });
 process.on("exit", () => {
-  if (!reported) process.exitCode = 1;
+  if (!reported && !invalidCoverage) process.exitCode = 1;
 });

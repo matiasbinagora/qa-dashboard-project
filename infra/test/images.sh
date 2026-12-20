@@ -14,6 +14,27 @@ for role in product qa automation; do
     --entrypoint node daymark-cdk-agent:local --import /offline.mjs --import tsx infra/src/worker.mts
 done
 
+if diagnostic=$(docker run --platform linux/amd64 --rm --read-only --network none \
+  -e TSX_DISABLE_CACHE=1 -e ROLE=qa -e DAYMARK_FIXTURE_INVALID_COVERAGE=1 \
+  --mount "type=bind,source=$PWD/test/offline.mjs,target=/offline.mjs,readonly" \
+  --entrypoint node daymark-cdk-agent:local --import /offline.mjs --import tsx infra/src/worker.mts 2>&1); then
+  echo "The invalid QA report unexpectedly passed" >&2
+  exit 1
+fi
+echo "$diagnostic" | node --input-type=module -e '
+  import assert from "node:assert/strict";
+  import { readFileSync } from "node:fs";
+  const output = readFileSync(0, "utf8");
+  const line = output.split("\n").find(entry => entry.startsWith("{\"event\":\"daymark.worker.failed\""));
+  assert.ok(line, "Missing worker diagnostic");
+  assert.deepEqual(JSON.parse(line), {
+    event: "daymark.worker.failed", stage: "output_validation", reason: "unknown_test_reference",
+    role: "qa", jobId: "a".repeat(64),
+  });
+  assert.ok(!output.includes("private fixture text"));
+  console.log("Invalid QA coverage diagnostic verified");
+'
+
 db=$(docker run --rm -d --network none -e POSTGRES_USER=daymark -e POSTGRES_DB=daymark \
   -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine postgres -c listen_addresses=127.0.0.1)
 cleanup() {
