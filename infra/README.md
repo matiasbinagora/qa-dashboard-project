@@ -151,6 +151,19 @@ Use the shared stream failure queue to inspect publication failures. Check wheth
 
 Human replies still use the explicit comment-ID command. Connecting signed comment events will need to correlate a reply with the active refinement, verify the human author, deduplicate deliveries and limit model invocations.
 
+### Publish verified Automation proposals from GitHub Actions
+
+When a current Automation job completes, a dedicated DynamoDB Streams consumer re-reads the journal record, verifies its parent QA job ID and dispatches the `Daymark automation review` workflow on `main`. It sends only the Story key and parent QA job ID. GitHub Actions runs the existing operator verification in disposable Docker containers. After all suites pass, `cli-qa-agent[bot]` pushes the verified test commit to its dedicated branch and opens a draft PR. The Jira Test Author Bot posts links to the PR, workflow run and evidence after the PR exists. A QA Discovery coverage comment can appear earlier because it is a separate workflow.
+
+Deploy with `AutoPublish=OFF`. Configure the following before enabling it.
+
+1. In the GitHub repository, create the `daymark-publish` environment and set its deployment branch policy to the selected branch `main` before provisioning the AWS role.
+2. Supply the ARN of the AWS account's GitHub Actions OIDC provider as `GitHubOidcProviderArn`. Use issuer `https://token.actions.githubusercontent.com` and audience `sts.amazonaws.com`. Copy the stack output `AutomationReviewRoleArn` into the GitHub environment variable `DAYMARK_REVIEW_ROLE_ARN`. The AWS role trusts that environment for this repository only and has read access to the pilot stack metadata, journal, QA and Automation reports, and the two publishing credentials.
+3. Provision `daymark/github-qa-app` with JSON fields `appId` (numeric ID as a string) and `privateKey` (the PEM as a JSON string). Provision `daymark/jira-test-author` with JSON fields `email` and `token`. Use the approved secret input mechanism and apply the same project, account and stage tags as the stack. The Test Author account must match the third `BotIds` entry. The GitHub App needs Actions, Contents and Pull requests write access on this repository. The dispatcher requests an Actions-only installation token. The PR publisher requests a separate Contents and Pull requests token. These secrets and the OIDC provider are managed outside the stack.
+4. Pin a current `main` snapshot for one approved Story with a known test gap and confirm at least two launch credits are available for QA and Automation. Enable `AutoPublish=ON` and perform a fresh human transition into QA AUTOMATION. Look for the workflow in the GitHub Actions tab and verify that the draft PR predates the Test Author Jira comment. Leave the draft for human review.
+
+GitHub serializes publish runs for the same QA job. If GitHub creates the PR and Jira publication fails, fix the Jira issue and rerun the same workflow while its snapshot still matches `main`. It reuses the bot's open PR for the identical commit and checks the existing Jira marker before posting. A workflow run with failed checks publishes neither result. Failed stream deliveries go to the existing stream failure queue. The automated path does not run a model repair.
+
 ### Viewing Daymark
 
 For a local interactive demo use the [regular Daymark setup](../README.md#run-daymark). For an approved AWS test run a single `DemoTask` on `ClusterName` using Fargate, the output `Subnets` and `SecurityGroup`, a public IP and ECS Exec enabled. The task starts PostgreSQL 16 on loopback with disposable data, seeds six tasks, starts Daymark on loopback, checks the home page and stops after 15 minutes. It has no public listener or persistent database. Only the demo task has Session Manager channel access.

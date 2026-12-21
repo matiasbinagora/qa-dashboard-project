@@ -47,7 +47,8 @@ const newItem = (item: object) => ({
     ConditionExpression: "attribute_not_exists(id)",
   },
 });
-const pending = (job: Work) => newItem({ ...job, state: "pending", created: now() });
+const pending = (job: Work, qaJobId?: string) =>
+  newItem({ ...job, ...(qaJobId ? { qaJobId } : {}), state: "pending", created: now() });
 async function read(id: string) {
   return (await db.send(new GetCommand({ ...table(), Key: { id }, ConsistentRead: true }))).Item;
 }
@@ -239,7 +240,7 @@ async function finish(job: Job, state: "completed" | "blocked" | "failed", repor
             ExpressionAttributeValues: { ":id": job.id },
           },
         },
-        ...(next ? [pending(next)] : []),
+        ...(next ? [pending(next, job.id)] : []),
       ],
     }),
   );

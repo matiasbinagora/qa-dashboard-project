@@ -1,0 +1,62 @@
+name: Daymark automation review
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Selected Jira Story
+        type: string
+        required: true
+      qa_job_id:
+        description: Verified parent QA job ID
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  review:
+    if: github.repository == 'matiasbinagora/qa-dashboard-project' && github.ref == 'refs/heads/main'
+    environment: daymark-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: daymark-review-${{ inputs.qa_job_id }}
+      cancel-in-progress: false
+    steps:
+      - name: Validate dispatch inputs
+        shell: bash
+        env:
+          ISSUE: ${{ inputs.issue }}
+          QA_JOB_ID: ${{ inputs.qa_job_id }}
+        run: |
+          [[ "$ISSUE" =~ ^SCRUM-[1-9][0-9]*$ && "$QA_JOB_ID" =~ ^[a-f0-9]{64}$ ]]
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Prepare Docker checks
+        run: |
+          git remote set-url origin https://github.com/matiasbinagora/qa-dashboard-project.git
+          npm ci
+          npm --prefix infra ci
+          docker pull postgres:16-alpine
+          docker build -f agents/Checks.Dockerfile -t daymark-checks:phase4 .
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.DAYMARK_REVIEW_ROLE_ARN }}
+          aws-region: us-east-1
+          role-duration-seconds: 1200
+      - name: Verify and publish
+        env:
+          ISSUE: ${{ inputs.issue }}
+          QA_JOB_ID: ${{ inputs.qa_job_id }}
+          DAYMARK_WORKFLOW_TOKEN: ${{ github.token }}
+        run: |
+          node --import tsx infra/src/review.mts --automated --issue "$ISSUE" --qa "$QA_JOB_ID" --publish

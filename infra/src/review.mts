@@ -10,8 +10,9 @@ import { key, sha } from "../../agents/contracts";
 import { reviewJira } from "../../agents/jira";
 import { branch, git, snapshot } from "../../agents/repository";
 import { dockerAgent } from "../../agents/runtime";
-import { botLogin, openReview, remote } from "./github";
+import { botLogin, openReview, remote, repo } from "./github";
 import { botEmail, githubPublisher } from "./github-app";
+import { githubApi, githubAppCredentials } from "./github-auth";
 import { digest, hash } from "./protocol";
 import { assessPair, review } from "./publication";
 import { syncReport } from "./jira-feedback";
@@ -28,8 +29,7 @@ function command(tool: string, ...args: string[]) {
 const aws = (...args: string[]) =>
   command(
     "aws",
-    "--profile",
-    "default",
+    ...(process.env.GITHUB_ACTIONS === "true" ? [] : ["--profile", "default"]),
     "--region",
     "us-east-1",
     "--no-cli-pager",
@@ -37,9 +37,23 @@ const aws = (...args: string[]) =>
     "json",
     ...args,
   );
-const mainHead = () => sha.parse(git(["ls-remote", remote, "refs/heads/main"]).split("\t")[0]);
+async function mainHead(workflowToken?: string) {
+  if (!workflowToken) return sha.parse(git(["ls-remote", remote, "refs/heads/main"]).split("\t")[0]);
+  return z.object({ object: z.object({ sha }) }).parse(
+    await githubApi(workflowToken, "repos/" + repo + "/git/ref/heads/main"),
+  ).object.sha;
+}
 
-function stackInputs(issue: string) {
+function secret(name: string): unknown {
+  const value = aws("secretsmanager", "get-secret-value", "--secret-id", name);
+  try {
+    return JSON.parse(JSON.parse(value).SecretString);
+  } catch {
+    throw Error("Invalid JSON in the review credential secret");
+  }
+}
+
+function stackInputs(issue: string, automated = false) {
   const stack = JSON.parse(aws("cloudformation", "describe-stacks", "--stack-name", "DaymarkPilot"))
     .Stacks[0];
   const lookup = (name: string) =>
@@ -52,6 +66,7 @@ function stackInputs(issue: string) {
   if (
     !["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(stack.StackStatus) ||
     param("PilotIssue") !== issue ||
+    (automated && param("AutoPublish") !== "ON") ||
     !stack.Tags.some((t: { Key: string; Value: string }) => t.Key === "Project" && t.Value === "qa-dashboard")
   )
     throw Error("Stack is not ready for this Story");
@@ -60,6 +75,7 @@ function stackInputs(issue: string) {
     bucket: lookup("EvidenceBucket"),
     revision: sha.parse(param("Revision")),
     snapshotHash: hash.parse(param("SnapshotHash")),
+    botIds: param("BotIds"),
   };
 }
 
@@ -99,9 +115,14 @@ async function main() {
       product: { type: "boolean" },
       "qa-comment": { type: "boolean" },
       reply: { type: "string" },
+      automated: { type: "boolean" },
     },
   });
   const issue = key.parse(values.issue);
+  if (values.automated && (process.env.GITHUB_ACTIONS !== "true" ||
+    !values.publish || values.product || values["qa-comment"] || values.reply || values.repair))
+    throw Error("Automated review only supports publication without repair");
+  const workflowToken = values.automated ? z.string().min(1).parse(process.env.DAYMARK_WORKFLOW_TOKEN) : undefined;
   if (values.product && values["qa-comment"]) throw Error("Select one Jira report role");
   if (values.reply && (!values.product || !values.publish || !/^\d{1,20}$/.test(values.reply)))
     throw Error("Use a Jira comment ID with --product and --publish");
@@ -125,7 +146,7 @@ async function main() {
   }
   const id = hash.parse(values.qa);
   if (git(["remote", "get-url", "origin"]) !== remote) throw Error("Unexpected repository");
-  const stack = stackInputs(issue);
+  const stack = stackInputs(issue, values.automated);
   const base = stack.revision;
   const pair = assessPair(
     issue,
@@ -135,12 +156,21 @@ async function main() {
     evidence(stack, digest(id + "/automation"), "automation"),
   );
   console.log("Verified both reports and Git snapshot for", issue, base);
-  if (mainHead() !== base) throw Error("Stale snapshot. Run QA again on current main.");
-  const jira = await reviewJira(pair.story);
+  if ((await mainHead(workflowToken)) !== base) throw Error("Stale snapshot. Run QA again on current main.");
+  const jira = await reviewJira(pair.story, "automation", values.automated ? {
+    ...z.strictObject({ email: z.email(), token: z.string().min(1) }).parse(secret("daymark/jira-test-author")),
+    role: "automation",
+    accountId: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)])
+      .parse(stack.botIds?.split(","))[2],
+  } : undefined);
   const artifacts = [
     revisionLink(base), reportLink(stack.bucket, "qa", id),
     reportLink(stack.bucket, "automation", digest(id + "/automation")),
   ];
+  if (values.automated) {
+    const runId = z.string().regex(/^\d+$/).parse(process.env.GITHUB_RUN_ID);
+    artifacts.push({ label: "Verification workflow run", href: "https://github.com/" + repo + "/actions/runs/" + runId });
+  }
   const objects = git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
   const timestamp = git(["show", "-s", "--format=%cI", base]);
   const ref = "qa/" + issue + "-" + id.slice(0, 16);
@@ -162,13 +192,14 @@ async function main() {
       pair,
       {
         current: async () => {
-          const current = stackInputs(issue);
+          const current = stackInputs(issue, values.automated);
           return (
             current.revision === base &&
             current.snapshotHash === stack.snapshotHash &&
             current.table === stack.table &&
             current.bucket === stack.bucket &&
-            mainHead() === base &&
+            current.botIds === stack.botIds &&
+            (await mainHead(workflowToken)) === base &&
             (await jira.current())
           );
         },
@@ -185,8 +216,12 @@ async function main() {
                 repair: { ...feedback, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
               })
           : undefined,
-        publish: async (head, summary) =>
-          openReview(issue, base, head, ref, summary, git, await githubPublisher(), artifacts),
+        publish: async (head, summary) => {
+          const credentials = values.automated
+            ? githubAppCredentials.parse(secret("daymark/github-qa-app"))
+            : undefined;
+          return openReview(issue, base, head, ref, summary, git, await githubPublisher(credentials), artifacts);
+        },
         comment: async (title, publication) => {
           if (publication) await jira.comment(
             { title, sections: [{ heading: "Test verification", items: publication.summary.split("\n") }],

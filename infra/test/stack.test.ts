@@ -62,11 +62,33 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   template.hasParameter("PilotIssue", { Default: "OFF" });
   template.hasParameter("LaunchLimit", { Default: 9, MaxValue: 30 });
   template.hasParameter("JiraFeedback", { Default: "OFF" });
-  template.resourceCountIs("AWS::Lambda::Function", 5);
+  template.hasParameter("AutoPublish", { Default: "OFF" });
+  template.hasParameter("GitHubOidcProviderArn", { Default: "" });
+  template.resourceCountIs("AWS::Lambda::Function", 6);
   template.hasResourceProperties("AWS::Lambda::Function", {
     Handler: "jira-publisher.publish",
     ReservedConcurrentExecutions: 1,
     Environment: { Variables: { JIRA_FEEDBACK: { Ref: "JiraFeedback" } } },
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "automation-dispatcher.dispatch",
+    ReservedConcurrentExecutions: 1,
+    Environment: { Variables: {
+      AUTO_PUBLISH: { "Fn::If": ["HasGitHubOidcProvider", { Ref: "AutoPublish" }, "OFF"] },
+    } },
+  });
+  template.hasResource("AWS::IAM::Role", {
+    Condition: "HasGitHubOidcProvider",
+    Properties: {
+      AssumeRolePolicyDocument: { Statement: [Match.objectLike({
+        Action: "sts:AssumeRoleWithWebIdentity",
+        Principal: { Federated: { Ref: "GitHubOidcProviderArn" } },
+        Condition: { StringEquals: {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:matiasbinagora/qa-dashboard-project:environment:daymark-publish",
+        } },
+      })] },
+    },
   });
   template.resourceCountIs("AWS::ECS::TaskDefinition", 4);
   for (const type of [
@@ -103,7 +125,7 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     SqsManagedSseEnabled: true,
     RedrivePolicy: { maxReceiveCount: 10 },
   });
-  template.resourceCountIs("AWS::Lambda::EventSourceMapping", 3);
+  template.resourceCountIs("AWS::Lambda::EventSourceMapping", 4);
   template.hasResourceProperties("AWS::Events::Rule", {
     EventPattern: { detail: { lastStatus: ["STOPPED"] } },
   });
