@@ -175,6 +175,8 @@ export async function isolatedChecks(revision: string): Promise<Report[]> {
               "node_modules/.bin/vitest",
               "run",
               "tests/" + level,
+              // Integration files reset the same database before each test.
+              ...(level === "integration" ? ["--no-file-parallelism"] : []),
               "--reporter=json",
               "--outputFile=" + path,
             ];
