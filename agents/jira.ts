@@ -23,7 +23,7 @@ function plain(node: Node): string {
 }
 const adf = z.custom<Node>((v) => !!v && typeof v === "object" && "type" in v && v.type === "doc");
 const commentList = z.object({
-  comments: z.array(z.object({ body: adf, author: z.object({ accountId: z.string() }) })),
+  comments: z.array(z.object({ id: z.string().optional(), body: adf, author: z.object({ accountId: z.string() }) })),
   total: z.number(),
 });
 export function criteria(description: string) {
@@ -110,16 +110,41 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     );
   }
   const current = () => matches(expected.description);
-  async function posted(marker: string) {
+  async function ownComments(marker: string) {
     const page = commentList.parse(await api(role, path + "/comment?maxResults=100"));
     if (page.total !== page.comments.length) throw Error("Incomplete comment history");
-    return page.comments.some(c => c.author.accountId === bots[role] &&
+    return page.comments.filter(c => c.author.accountId === bots[role] &&
       plain(c.body).split("\n").includes(marker));
+  }
+  async function posted(marker: string) {
+    return (await ownComments(marker)).length > 0;
   }
   async function comment(message: string | BotComment, marker: string, description = expected.description) {
     if (await posted(marker)) return;
     if (!(await matches(description))) throw Error("Story changed before comment");
     await api(role, path + "/comment", "POST", { body: commentDocument(message, marker) });
+  }
+  async function qaComment(message: BotComment, marker: string, phase: "queued" | "running" | "finished") {
+    if (role !== "qa") throw Error("QA comment requires the QA bot");
+    const existing = await ownComments(marker);
+    if (existing.length > 1) throw Error("Multiple QA comments match the same job");
+    const [comment] = existing;
+    const progress = phase === "finished" ? undefined : marker + " " + phase;
+    if (comment) {
+      const lines = plain(comment.body).split("\n");
+      const queued = lines.includes(marker + " queued");
+      const running = lines.includes(marker + " running");
+      // An existing comment without a progress marker already contains a terminal result.
+      if (phase === "queued" || (!queued && !running) || (phase === "running" && running)) return;
+    }
+    if (!(await current())) throw Error("Story changed before QA comment");
+    const body = commentDocument(message, marker, progress);
+    if (!comment) {
+      await api(role, path + "/comment", "POST", { body });
+      return;
+    }
+    const commentId = z.string().regex(/^\d{1,20}$/).parse(comment.id);
+    await api(role, path + "/comment/" + commentId, "PUT", { body });
   }
   async function refine(description: string, message: string | BotComment, marker: string, beforeWrite?: () => Promise<void>) {
     if (role !== "product" || !criteria(description).length) throw Error("Refinement scope violation");
@@ -140,7 +165,7 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     if (Object.values(bots).includes(result.author.accountId)) throw Error("Expected a human reply");
     return { text: z.string().trim().min(1).max(8000).parse(plain(result.body)), updated: result.updated };
   }
-  return { current, comment, refine, reply, posted };
+  return { current, comment, qaComment, refine, reply, posted };
 }
 
 export async function jiraPilot() {

@@ -278,7 +278,11 @@ export class Pilot extends Stack {
         }),
         lambda.FilterCriteria.filter({
           eventName: ["MODIFY"],
-          dynamodb: { NewImage: { role: { S: ["qa"] }, state: { S: ["blocked"] } } },
+          dynamodb: { NewImage: { role: { S: ["qa"] }, state: { S: ["running", "blocked", "failed"] } } },
+        }),
+        lambda.FilterCriteria.filter({
+          eventName: ["INSERT"],
+          dynamodb: { NewImage: { role: { S: ["qa"] }, state: { S: ["pending"] } } },
         }),
       ],
     }));

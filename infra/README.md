@@ -134,9 +134,11 @@ Test author comments link to the verified draft PR, analyzed GitHub revision and
 
 The publisher pushes only a dedicated branch for the selected Story and job, then opens a draft PR. Direct pushes to the base branch are rejected. If GitHub fails after a branch is created, retry with the same job and checked commit to open or reuse its PR. Jira formatting can introduce blank lines, which the review comparison ignores while preserving text and line order. Run one publisher per job at a time.
 
-### Publish terminal agent reports from AWS
+### Publish agent progress and reports from AWS
 
-The Jira Feedback Lambda listens for completed Product and QA jobs and for blocked QA jobs in DynamoDB Streams. It checks the selected Story, retrieves the journal record and S3 report, and applies the same verified write path as the operator command. It has no GitHub credentials or model key. Reports for other issues or a different QA snapshot are skipped. The Lambda uses a stable Jira comment marker so retries can reuse a previously written comment.
+The Jira Feedback Lambda listens for completed Product jobs and for queued, running and terminal QA jobs in DynamoDB Streams. On QA admission to the journal it posts **QA queued**. When the task launches, it updates that comment to **QA in progress**. When the job finishes, it edits the same bot-owned comment with verified coverage, blockers, or a failed-run notice. If processing has already moved past an earlier status, the next current event supplies the comment. The stable marker lets retries reuse the same comment and prevents a late progress event from replacing a terminal result.
+
+The Lambda checks the selected Story, retrieves the current journal record, and reads S3 only for a completed or blocked report. It has no GitHub credentials or model key. Events for other issues or a different QA snapshot are skipped. Grant the QA bot the Jira **Edit own comments** permission to update its progress comment.
 
 Deploy with `JiraFeedback=OFF` initially. To enable the pilot, provision these two separate Secrets Manager secrets in the stack region. Each secret stores a JSON object with the bot's `email` and `token`. Apply all three project tags. Populate credentials through the AWS console or an approved secret input tool.
 

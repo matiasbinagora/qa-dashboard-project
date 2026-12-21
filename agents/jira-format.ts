@@ -13,7 +13,7 @@ const paragraph = (text: string, strong = false) => ({
   content: [{ type: "text", text, ...(strong ? { marks: [{ type: "strong" }] } : {}) }],
 });
 
-export function commentDocument(message: string | BotComment, marker: string) {
+export function commentDocument(message: string | BotComment, marker: string, progress?: string) {
   const content: object[] = [];
   if (typeof message === "string") {
     content.push(...message.split("\n").filter(Boolean).map(text => paragraph(text)));
@@ -46,6 +46,7 @@ export function commentDocument(message: string | BotComment, marker: string) {
     }
   }
   // A dedicated final paragraph preserves Jira retries and historical comment markers.
+  if (progress) content.push(paragraph(progress));
   content.push(paragraph(marker));
   return { type: "doc", version: 1, content };
 }

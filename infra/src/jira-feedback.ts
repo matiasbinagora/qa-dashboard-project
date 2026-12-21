@@ -5,12 +5,40 @@ import { dockerAgent } from "../../agents/runtime";
 import type { ArtifactLink, BotComment } from "../../agents/jira-format";
 import { replyLink, revisionLink } from "./artifact-links";
 import { assess, digest, hash, work } from "./protocol";
+import type { QaNoticeState } from "./jira-events";
 
 const terminalJob = work.extend({
   state: z.enum(["completed", "blocked"]),
   reportHash: hash,
   taskArn: z.string().min(1),
 });
+const qaReportMarker = (id: string) => "Daymark qa report " + id;
+
+const qaNotices = {
+  pending: { phase: "queued", title: "QA queued", detail: "The QA review is waiting for a launch." },
+  running: { phase: "running", title: "QA in progress", detail: "The QA task has been launched to review the Story and its test coverage." },
+  failed: { phase: "finished", title: "QA review failed", detail: "The run ended without a verified coverage report." },
+} as const;
+
+export async function syncQaNotice(
+  issue: string,
+  id: string,
+  state: QaNoticeState,
+  record: unknown,
+  bot: ScopedJiraBot,
+) {
+  const job = work.extend({ state: z.literal(state), revision: sha, snapshotHash: hash }).parse(record);
+  assertScope(job.story, key.parse(issue));
+  if (job.id !== hash.parse(id) || job.issue !== issue || job.role !== "qa" || job.story.status !== "QA AUTOMATION")
+    throw Error("Unexpected QA notice identity");
+  const notice = qaNotices[state];
+  const jira = await reviewJira(job.story, "qa", bot);
+  await jira.qaComment({
+    title: notice.title,
+    sections: [{ items: [notice.detail] }],
+    links: [revisionLink(job.revision)],
+  }, qaReportMarker(id), notice.phase);
+}
 
 export function jiraReport(
   issue: string,
@@ -31,7 +59,7 @@ export function jiraReport(
   const { state } = assess(job, evidence.body);
   if (job.state !== state) throw Error("Report and journal outcomes differ");
   const { result } = JSON.parse(evidence.body);
-  const marker = "Daymark " + role + " report " + job.id;
+  const marker = role === "qa" ? qaReportMarker(job.id) : "Daymark product report " + job.id;
   const story = job.story;
   if (role === "product") {
     if (job.id !== digest(issue + "/created") || job.revision || job.snapshotHash)
@@ -74,7 +102,7 @@ export async function syncReport(
 
   if (report.role === "qa") {
     const jira = await reviewJira(report.story, "qa", options.bot);
-    await jira.comment({...report.message, links: [...report.message.links ?? [], ...artifacts]}, report.marker);
+    await jira.qaComment({...report.message, links: [...report.message.links ?? [], ...artifacts]}, report.marker, "finished");
   } else if (options.reply) {
     if (options.bot) throw Error("Replies require an explicit operator");
     const jira = await reviewJira({ ...report.story, description: report.draft.description }, "product");

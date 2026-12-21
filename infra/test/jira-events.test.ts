@@ -20,6 +20,7 @@ function fixture(role: string, state: string, eventName: "MODIFY" | "INSERT" = "
     report: async () => { calls.push("report"); return "report"; },
     credentials: async role => { calls.push(role); return {email: "bot@example.invalid", token: "stub"}; },
     publish: async (issue, id, role, _evidence, bot) => { calls.push([issue,id,role,bot.accountId]); },
+    notice: async (issue, id, state, _record, bot) => { calls.push([issue,id,state,bot.accountId]); },
   };
   return { event, calls, ports, row };
 }
@@ -34,9 +35,18 @@ test("[SCRUM-17] terminal Product and QA jobs route to their own bots", async ()
   }
 });
 
+test("[SCRUM-17] QA queued, running and failed notices never load an S3 report", async () => {
+  for (const [state, eventName] of [["pending", "INSERT"], ["running", "MODIFY"], ["failed", "MODIFY"]] as const) {
+    const f = fixture("qa", state, eventName);
+    await publishJiraEvents(f.event, config, f.ports);
+    assert.deepEqual(f.calls, ["read", "qa", [issue, id, state, "qa"]]);
+  }
+});
+
 test("[SCRUM-17] no publication on unrelated events, stale snapshot or switched-off intake", async () => {
   for (const f of [fixture("automation","completed"), fixture("product","blocked"),
-    fixture("product","completed","INSERT"), fixture("qa","running")]) {
+    fixture("product","completed","INSERT"), fixture("product","pending","INSERT"),
+    fixture("qa","pending"), fixture("qa","running","INSERT")]) {
     await publishJiraEvents(f.event,config,f.ports);
     assert.deepEqual(f.calls,[]);
   }
@@ -48,4 +58,11 @@ test("[SCRUM-17] no publication on unrelated events, stale snapshot or switched-
   f.row.reportHash="0".repeat(64);
   await publishJiraEvents(f.event,config,f.ports);
   assert.deepEqual(f.calls,["read","read"]);
+});
+
+test("[SCRUM-17] a delayed QA progress event is ignored after the job completes", async () => {
+  const f = fixture("qa", "pending", "INSERT");
+  f.row.state = "completed";
+  await publishJiraEvents(f.event, config, f.ports);
+  assert.deepEqual(f.calls, ["read"]);
 });

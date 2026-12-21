@@ -4,12 +4,14 @@ import { hash } from "./protocol";
 import type { ScopedJiraBot } from "../../agents/jira";
 
 type Role = "product" | "qa";
+export type QaNoticeState = "pending" | "running" | "failed";
 export interface JiraEventPorts {
   read(id: string): Promise<Record<string, unknown> | undefined>;
   report(id: string, role: Role): Promise<string>;
   credentials(role: Role): Promise<{ email: string; token: string }>;
   publish(issue: string, id: string, role: Role,
     evidence: { record: unknown; body: string }, bot: ScopedJiraBot): Promise<void>;
+  notice(issue: string, id: string, state: QaNoticeState, record: unknown, bot: ScopedJiraBot): Promise<void>;
 }
 type Config = {
   JIRA_FEEDBACK?: string;
@@ -29,19 +31,27 @@ export async function publishJiraEvents(event: DynamoDBStreamEvent, config: Conf
     const image = item.dynamodb?.NewImage;
     const role = image?.role?.S;
     const state = image?.state?.S;
-    if (item.eventName !== "MODIFY" || image?.issue?.S !== config.ISSUE ||
-      (role !== "product" && role !== "qa") ||
-      (state !== "completed" && !(role === "qa" && state === "blocked"))) continue;
+    if (image?.issue?.S !== config.ISSUE || (role !== "product" && role !== "qa")) continue;
+    const notice = role === "qa" && (
+      (state === "pending" && item.eventName === "INSERT") ||
+      ((state === "running" || state === "failed") && item.eventName === "MODIFY")
+    );
+    const report = item.eventName === "MODIFY" && (state === "completed" || (role === "qa" && state === "blocked"));
+    if (!notice && !report) continue;
 
     const id = hash.parse(image.id?.S);
     const record = await ports.read(id);
     if (!record || record.id !== id || record.role !== role || record.issue !== config.ISSUE ||
-      record.state !== state || record.reportHash !== image.reportHash?.S ||
+      record.state !== state || (report && record.reportHash !== image.reportHash?.S) ||
       (role === "qa" && (record.revision !== config.REVISION || record.snapshotHash !== config.SNAPSHOT_HASH)))
       continue;
 
-    const body = await ports.report(id, role);
     const accountId = bots[role === "product" ? 0 : 1];
+    if (notice) {
+      await ports.notice(config.ISSUE, id, state, record, { ...await ports.credentials(role), role, accountId });
+      continue;
+    }
+    const body = await ports.report(id, role);
     await ports.publish(config.ISSUE, id, role, { record, body },
       { ...await ports.credentials(role), role, accountId });
   }

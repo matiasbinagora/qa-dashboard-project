@@ -5,7 +5,7 @@ import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { z } from "zod";
 import { publishJiraEvents } from "./jira-events";
-import { syncReport } from "./jira-feedback";
+import { syncQaNotice, syncReport } from "./jira-feedback";
 import { reportLink } from "./artifact-links";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -36,6 +36,7 @@ export async function publish(event: DynamoDBStreamEvent) {
         }));
         return credentials.parse(JSON.parse(secret.SecretString ?? ""));
       },
+      notice: syncQaNotice,
       async publish(issue, id, role, report, bot) {
         await syncReport(issue, id, role, report, {
           bot, publish: true, artifact: reportLink(env.BUCKET ?? "", role, id),
