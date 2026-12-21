@@ -1,12 +1,15 @@
 import {
   App,
+  CfnCondition,
   CfnOutput,
   CfnParameter,
   DefaultStackSynthesizer,
   Duration,
+  Fn,
   RemovalPolicy,
   Stack,
   Tags,
+  Token,
   aws_apigatewayv2 as api,
   aws_apigatewayv2_integrations as integrations,
   aws_cloudwatch as cw,
@@ -57,6 +60,11 @@ export class Pilot extends Stack {
       }).valueAsString;
     const issue = param("PilotIssue", "OFF|SCRUM-[1-9][0-9]*", "OFF");
     const jiraFeedback = param("JiraFeedback", "OFF|ON", "OFF");
+    const autoPublish = param("AutoPublish", "OFF|ON", "OFF");
+    const githubProvider = param("GitHubOidcProviderArn", "^$|arn:aws:iam::[0-9]{12}:oidc-provider/token.actions.githubusercontent.com");
+    const hasProvider = new CfnCondition(this, "HasGitHubOidcProvider", {
+      expression: Fn.conditionNot(Fn.conditionEquals(githubProvider, "")),
+    });
     const bots = param("BotIds", "^$|[^, ]+,[^, ]+,[^, ]+");
     const revision = param("Revision", "^$|[a-f0-9]{40}");
     const snapshotHash = param("SnapshotHash", "^$|[a-f0-9]{64}");
@@ -272,6 +280,50 @@ export class Pilot extends Stack {
         }),
       ],
     }));
+    const githubApp = secrets.Secret.fromSecretNameV2(this, "GitHubQaApp", "daymark/github-qa-app");
+    const testAuthor = secrets.Secret.fromSecretNameV2(this, "JiraTestAuthor", "daymark/jira-test-author");
+    const automationDispatcher = fn("automationReview", {
+      TABLE: table.tableName, ISSUE: issue, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
+      AUTO_PUBLISH: Token.asString(Fn.conditionIf(hasProvider.logicalId, autoPublish, "OFF")),
+      GITHUB_APP_SECRET: githubApp.secretArn,
+    }, 1, "automation-dispatcher.dispatch", 120);
+    table.grant(automationDispatcher, "dynamodb:GetItem");
+    githubApp.grantRead(automationDispatcher);
+    automationDispatcher.addEventSource(new sources.DynamoEventSource(table, {
+      startingPosition: lambda.StartingPosition.LATEST,
+      batchSize: 1,
+      retryAttempts: 5,
+      onFailure: new sources.SqsDlq(failures),
+      filters: [lambda.FilterCriteria.filter({
+        eventName: ["MODIFY"],
+        dynamodb: { NewImage: { role: { S: ["automation"] }, state: { S: ["completed"] } } },
+      })],
+    }));
+
+    const runner = new iam.Role(this, "AutomationReviewRunner", {
+      assumedBy: new iam.WebIdentityPrincipal(githubProvider, {
+        StringEquals: {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:matiasbinagora/qa-dashboard-project:environment:daymark-publish",
+        },
+      }),
+      maxSessionDuration: Duration.hours(1),
+      inlinePolicies: {
+        ReviewInputs: new iam.PolicyDocument({ statements: [
+          new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [this.stackId] }),
+          new iam.PolicyStatement({ actions: ["dynamodb:GetItem"], resources: [table.tableArn] }),
+          new iam.PolicyStatement({ actions: ["s3:GetObject"], resources: [
+            bucket.arnForObjects("reports/qa/*"), bucket.arnForObjects("reports/automation/*"),
+          ] }),
+          new iam.PolicyStatement({ actions: ["secretsmanager:GetSecretValue"], resources: [
+            githubApp.secretArn + "-??????", testAuthor.secretArn + "-??????",
+          ] }),
+        ] }),
+      },
+    });
+    (runner.node.defaultChild as iam.CfnRole).cfnOptions.condition = hasProvider;
+    new CfnOutput(this, "AutomationReviewRoleArn", { value: runner.roleArn, condition: hasProvider });
+
     const dispatcher = fn(
       "dispatch",
       {

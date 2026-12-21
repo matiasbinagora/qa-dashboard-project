@@ -9,6 +9,7 @@ import { assessPair, review, type ReviewPorts } from "../src/publication";
 import { digest } from "../src/protocol";
 import { botLogin, openReview, repo } from "../src/github";
 import { githubPublisher } from "../src/github-app";
+import { githubApi, installationToken } from "../src/github-auth";
 
 const revision = "1".repeat(40);
 const files = { "lib/tasks.ts": "export const visibleTasks = () => []" };
@@ -170,7 +171,8 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
   process.env.QA_GITHUB_APP_KEY_FILE = keyFile;
 
   const paths: string[] = [];
-  const permissions = { contents: "write", pull_requests: "write" };
+  const publicationPermissions = { contents: "write", pull_requests: "write" };
+  let permissions: Record<string, string> = publicationPermissions;
   let granted = [repo];
   t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
     const url = new URL(input);
@@ -180,6 +182,10 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
     if (url.pathname.endsWith("/pulls")) {
       assert.equal(authorization, "Bearer test-installation-token");
       return Response.json([]);
+    }
+    if (url.pathname.endsWith("/dispatches")) {
+      assert.equal(authorization, "Bearer test-installation-token");
+      return new Response(null, { status: 204 });
     }
     const [header, payload, signature] = authorization.slice("Bearer ".length).split(".");
     assert.ok(verify("RSA-SHA256", Buffer.from(header + "." + payload), publicKey, Buffer.from(signature, "base64url")));
@@ -200,6 +206,14 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
   assert.deepEqual(paths, ["/repos/" + repo + "/installation", "/app/installations/42/access_tokens", "/repos/" + repo + "/pulls"]);
   granted = [repo, "matiasbinagora/another-repo"];
   await assert.rejects(githubPublisher());
+  granted = [repo];
+  permissions = { actions: "write" };
+  const token = await installationToken({
+    appId: "123", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+  }, { actions: "write" });
+  assert.equal(await githubApi(token, "repos/" + repo + "/actions/workflows/automation-review.yml/dispatches", {
+    ref: "main", inputs: { issue: "SCRUM-16", qa_job_id: qaId },
+  }), undefined);
 });
 
 test("[SCRUM-15] repair one failed proposal and publish only the rechecked SHA", async () => {

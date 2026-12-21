@@ -11,6 +11,7 @@ export function stage() {
     entryPoints: {
       index: resolve(__dirname, "handlers.ts"),
       "jira-publisher": resolve(__dirname, "jira-publisher.ts"),
+      "automation-dispatcher": resolve(__dirname, "automation-dispatcher.ts"),
     },
     outdir: lambda,
     platform: "node",

@@ -227,6 +227,7 @@ test("a valid QA report releases its lock and enqueues only missing coverage ato
   fake(t, s3, response, { ...response, ChecksumSHA256: "wrong" });
   await stopped(job, task);
   assert.match(JSON.stringify(calls[0]), /automation/);
+  assert.match(JSON.stringify(calls[0]), new RegExp('"qaJobId":"' + job.id + '"'));
   assert.match(JSON.stringify(calls[0]), /lock\/SCRUM-99/);
   await stopped(job, task);
   assert.match(JSON.stringify(calls[1]), /failed/);
