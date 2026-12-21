@@ -60,6 +60,11 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     }
   }
   template.hasParameter("PilotIssue", { Default: "OFF" });
+  template.hasParameter("RefinementByLabel", { Default: "OFF", AllowedPattern: "OFF|ON" });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "index.ingress",
+    Environment: { Variables: { REFINEMENT_BY_LABEL: { Ref: "RefinementByLabel" } } },
+  });
   template.hasParameter("LaunchLimit", { Default: 9, MaxValue: 30 });
   template.hasParameter("JiraFeedback", { Default: "OFF" });
   template.hasParameter("AutoPublish", { Default: "OFF" });
@@ -68,12 +73,16 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   template.hasResourceProperties("AWS::Lambda::Function", {
     Handler: "jira-publisher.publish",
     ReservedConcurrentExecutions: 1,
-    Environment: { Variables: { JIRA_FEEDBACK: { Ref: "JiraFeedback" } } },
+    Environment: { Variables: {
+      JIRA_FEEDBACK: { Ref: "JiraFeedback" },
+      REFINEMENT_BY_LABEL: { Ref: "RefinementByLabel" },
+    } },
   });
   template.hasResourceProperties("AWS::Lambda::Function", {
     Handler: "automation-dispatcher.dispatch",
     ReservedConcurrentExecutions: 1,
     Environment: { Variables: {
+      REFINEMENT_BY_LABEL: Match.absent(),
       AUTO_PUBLISH: { "Fn::If": ["HasGitHubOidcProvider", { Ref: "AutoPublish" }, "OFF"] },
     } },
   });

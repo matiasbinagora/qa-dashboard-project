@@ -14,7 +14,7 @@ import { botLogin, openReview, remote, repo } from "./github";
 import { botEmail, githubPublisher } from "./github-app";
 import { githubApi, githubAppCredentials } from "./github-auth";
 import { readReviewParameter, reviewParameters } from "./review-parameters";
-import { digest, hash } from "./protocol";
+import { digest, hash, pilotAllows } from "./protocol";
 import { assessPair, review } from "./publication";
 import { syncReport } from "./jira-feedback";
 import { reportLink, revisionLink } from "./artifact-links";
@@ -45,7 +45,10 @@ async function mainHead(workflowToken?: string) {
   ).object.sha;
 }
 
-function stackInputs(issue: string, automated = false) {
+function stackInputs(
+  issue: string,
+  { automated = false, role = "qa" }: { automated?: boolean; role?: "qa" | "product" } = {},
+) {
   const stack = JSON.parse(aws("cloudformation", "describe-stacks", "--stack-name", "DaymarkPilot"))
     .Stacks[0];
   const lookup = (name: string) =>
@@ -57,7 +60,7 @@ function stackInputs(issue: string, automated = false) {
     stack.Parameters.find((row: { ParameterKey: string }) => row.ParameterKey === name)?.ParameterValue;
   if (
     !["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(stack.StackStatus) ||
-    param("PilotIssue") !== issue ||
+    !pilotAllows(issue, role, { ISSUE: param("PilotIssue"), REFINEMENT_BY_LABEL: param("RefinementByLabel") }) ||
     (automated && param("AutoPublish") !== "ON") ||
     !stack.Tags.some((t: { Key: string; Value: string }) => t.Key === "Project" && t.Value === "qa-dashboard")
   )
@@ -122,13 +125,13 @@ async function main() {
     if (values.repair || (values.product && values.qa)) throw Error("Unexpected report options");
     const role = values.product ? "product" : "qa";
     const jobId = values.product ? digest(issue + "/created") : hash.parse(values.qa);
-    const stack = stackInputs(issue);
+    const stack = stackInputs(issue, { role });
     const result = await syncReport(issue, jobId, role, evidence(stack, jobId, role), {
       publish: values.publish ?? false,
       artifact: reportLink(stack.bucket, role, jobId),
       reply: values.reply,
       current: async () => {
-        const live = stackInputs(issue);
+        const live = stackInputs(issue, { role });
         return live.table === stack.table && live.bucket === stack.bucket &&
           live.revision === stack.revision && live.snapshotHash === stack.snapshotHash;
       },
@@ -138,7 +141,7 @@ async function main() {
   }
   const id = hash.parse(values.qa);
   if (git(["remote", "get-url", "origin"]) !== remote) throw Error("Unexpected repository");
-  const stack = stackInputs(issue, values.automated);
+  const stack = stackInputs(issue, { automated: values.automated });
   const base = stack.revision;
   const pair = assessPair(
     issue,
@@ -185,7 +188,7 @@ async function main() {
       pair,
       {
         current: async () => {
-          const current = stackInputs(issue, values.automated);
+          const current = stackInputs(issue, { automated: values.automated });
           return (
             current.revision === base &&
             current.snapshotHash === stack.snapshotHash &&

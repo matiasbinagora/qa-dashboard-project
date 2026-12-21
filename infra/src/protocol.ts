@@ -8,7 +8,6 @@ import {
   refinement,
   sha,
   storySchema,
-  type Role,
 } from "../../agents/contracts";
 import { classify } from "../../lib/pilot";
 
@@ -54,6 +53,17 @@ function plain(node: Adf | string | null, depth = 0): string {
   );
 }
 
+export type PilotScope = { ISSUE?: string; REFINEMENT_BY_LABEL?: string };
+
+export function pilotEnabled(config: PilotScope) {
+  return config.REFINEMENT_BY_LABEL === "ON" || key.safeParse(config.ISSUE).success;
+}
+
+// Call only for an eligible Jira event or a job bound to that event.
+export function pilotAllows(issue: string, role: "product" | "qa", config: PilotScope) {
+  return config.ISSUE === issue || (role === "product" && config.REFINEMENT_BY_LABEL === "ON");
+}
+
 export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undefined {
   const bots =
     config.BOT_IDS?.split(",")
@@ -61,7 +71,9 @@ export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undef
       .filter(Boolean) ?? [];
   if (new Set(bots).size !== 3 || bots.length !== 3) throw Error("Configure all three bot identities");
   const { job } = classify(data, bots);
-  if (!job || job.issue !== config.ISSUE) return;
+  if (!job) return;
+  const role = job.action === "created" ? "product" : "qa";
+  if (!pilotAllows(job.issue, role, config)) return;
   const { fields } = (
     data as {
       issue: {
@@ -76,7 +88,6 @@ export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undef
   ).issue;
   const description = plain(fields.description);
   const lines = [...description.matchAll(/^AC(\d+):[ \t]*(.+)$/gim)];
-  const role: Role = job.action === "created" ? "product" : "qa";
   const story = storySchema.parse({
     key: job.issue,
     project: "SCRUM",
