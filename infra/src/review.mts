@@ -210,6 +210,7 @@ async function main() {
               })
           : undefined,
         publish: async (head, summary) => {
+          console.log("All isolated checks passed for", issue, head);
           const credentials = values.automated
             ? githubAppCredentials.parse(await readReviewParameter(reviewParameters.githubApp))
             : undefined;
@@ -234,9 +235,14 @@ async function main() {
 
 main().catch((error) => {
   // Avoid logging subprocess output, raw model responses and Jira payloads.
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : undefined;
+  const transport = cause?.name === "TimeoutError" ? "TimeoutError" :
+    z.enum(["ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT",
+      "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"])
+      .safeParse((cause?.cause as NodeJS.ErrnoException | undefined)?.code).data;
   console.error(
     error instanceof Error && !(error instanceof z.ZodError) && !("cmd" in error)
-      ? error.message
+      ? error.message + (transport ? " (" + transport + ")" : "")
       : "Review failed. Check inputs, prerequisites and credentials.",
   );
   process.exitCode = 1;

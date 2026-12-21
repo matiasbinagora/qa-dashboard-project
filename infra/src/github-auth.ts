@@ -8,8 +8,9 @@ export const githubAppCredentials = z.strictObject({
 });
 
 export async function githubApi(token: string, path: string, body?: object): Promise<unknown> {
+  const method = body ? "POST" : "GET";
   const response = await fetch("https://api.github.com/" + path, {
-    method: body ? "POST" : "GET",
+    method,
     headers: {
       accept: "application/vnd.github+json",
       authorization: "Bearer " + token,
@@ -19,6 +20,8 @@ export async function githubApi(token: string, path: string, body?: object): Pro
     body: body && JSON.stringify(body),
     redirect: "error",
     signal: AbortSignal.timeout(30_000),
+  }).catch(cause => {
+    throw Error("GitHub API transport failed for " + method + " " + path.split("?")[0], { cause });
   });
   if (!response.ok) throw Error("GitHub API request failed (HTTP " + response.status + ")");
   return response.status === 204 ? undefined : response.json();

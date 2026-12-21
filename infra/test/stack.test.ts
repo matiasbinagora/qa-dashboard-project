@@ -85,7 +85,8 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
         Principal: { Federated: { Ref: "GitHubOidcProviderArn" } },
         Condition: { StringEquals: {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:matiasbinagora/qa-dashboard-project:environment:daymark-publish",
+          "token.actions.githubusercontent.com:sub":
+            "repo:matiasbinagora@20525266/qa-dashboard-project@1499645261:environment:daymark-publish",
         } },
       })] },
     },
