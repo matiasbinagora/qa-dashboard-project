@@ -13,6 +13,7 @@ import { dockerAgent } from "../../agents/runtime";
 import { botLogin, openReview, remote, repo } from "./github";
 import { botEmail, githubPublisher } from "./github-app";
 import { githubApi, githubAppCredentials } from "./github-auth";
+import { readReviewParameter, reviewParameters } from "./review-parameters";
 import { digest, hash } from "./protocol";
 import { assessPair, review } from "./publication";
 import { syncReport } from "./jira-feedback";
@@ -42,15 +43,6 @@ async function mainHead(workflowToken?: string) {
   return z.object({ object: z.object({ sha }) }).parse(
     await githubApi(workflowToken, "repos/" + repo + "/git/ref/heads/main"),
   ).object.sha;
-}
-
-function secret(name: string): unknown {
-  const value = aws("secretsmanager", "get-secret-value", "--secret-id", name);
-  try {
-    return JSON.parse(JSON.parse(value).SecretString);
-  } catch {
-    throw Error("Invalid JSON in the review credential secret");
-  }
 }
 
 function stackInputs(issue: string, automated = false) {
@@ -158,7 +150,8 @@ async function main() {
   console.log("Verified both reports and Git snapshot for", issue, base);
   if ((await mainHead(workflowToken)) !== base) throw Error("Stale snapshot. Run QA again on current main.");
   const jira = await reviewJira(pair.story, "automation", values.automated ? {
-    ...z.strictObject({ email: z.email(), token: z.string().min(1) }).parse(secret("daymark/jira-test-author")),
+    ...z.strictObject({ email: z.email(), token: z.string().min(1) })
+      .parse(await readReviewParameter(reviewParameters.jiraTestAuthor)),
     role: "automation",
     accountId: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)])
       .parse(stack.botIds?.split(","))[2],
@@ -218,7 +211,7 @@ async function main() {
           : undefined,
         publish: async (head, summary) => {
           const credentials = values.automated
-            ? githubAppCredentials.parse(secret("daymark/github-qa-app"))
+            ? githubAppCredentials.parse(await readReviewParameter(reviewParameters.githubApp))
             : undefined;
           return openReview(issue, base, head, ref, summary, git, await githubPublisher(credentials), artifacts);
         },

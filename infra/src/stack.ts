@@ -1,5 +1,6 @@
 import {
   App,
+  ArnFormat,
   CfnCondition,
   CfnOutput,
   CfnParameter,
@@ -29,6 +30,7 @@ import {
 } from "aws-cdk-lib";
 import { project, roles } from "./protocol";
 import type { stage } from "./assets";
+import { reviewParameters } from "./review-parameters";
 
 export class Pilot extends Stack {
   constructor(app: App, assets: ReturnType<typeof stage>) {
@@ -280,15 +282,19 @@ export class Pilot extends Stack {
         }),
       ],
     }));
-    const githubApp = secrets.Secret.fromSecretNameV2(this, "GitHubQaApp", "daymark/github-qa-app");
-    const testAuthor = secrets.Secret.fromSecretNameV2(this, "JiraTestAuthor", "daymark/jira-test-author");
+    const reviewParameterArn = (path: string) => this.formatArn({
+      service: "ssm", resource: "parameter", resourceName: path.slice(1), arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+    });
+    const githubAppArn = reviewParameterArn(reviewParameters.githubApp);
+    const testAuthorArn = reviewParameterArn(reviewParameters.jiraTestAuthor);
     const automationDispatcher = fn("automationReview", {
       TABLE: table.tableName, ISSUE: issue, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
       AUTO_PUBLISH: Token.asString(Fn.conditionIf(hasProvider.logicalId, autoPublish, "OFF")),
-      GITHUB_APP_SECRET: githubApp.secretArn,
     }, 1, "automation-dispatcher.dispatch", 120);
     table.grant(automationDispatcher, "dynamodb:GetItem");
-    githubApp.grantRead(automationDispatcher);
+    automationDispatcher.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["ssm:GetParameter"], resources: [githubAppArn],
+    }));
     automationDispatcher.addEventSource(new sources.DynamoEventSource(table, {
       startingPosition: lambda.StartingPosition.LATEST,
       batchSize: 1,
@@ -315,9 +321,9 @@ export class Pilot extends Stack {
           new iam.PolicyStatement({ actions: ["s3:GetObject"], resources: [
             bucket.arnForObjects("reports/qa/*"), bucket.arnForObjects("reports/automation/*"),
           ] }),
-          new iam.PolicyStatement({ actions: ["secretsmanager:GetSecretValue"], resources: [
-            githubApp.secretArn + "-??????", testAuthor.secretArn + "-??????",
-          ] }),
+          new iam.PolicyStatement({
+            actions: ["ssm:GetParameter"], resources: [githubAppArn, testAuthorArn],
+          }),
         ] }),
       },
     });

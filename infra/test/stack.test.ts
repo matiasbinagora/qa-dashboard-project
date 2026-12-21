@@ -151,5 +151,14 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     Environment: { Variables: { ACCOUNT_TAG: "Example", STAGE_TAG: "dev" } },
   });
   assert.doesNotMatch(dispatcher, /DemoTask|secretsmanager/);
+  const reviewDispatcher = JSON.stringify(policies.find(([id]) => id.startsWith("automationReviewServiceRole"))?.[1]);
+  const runner = JSON.stringify(template.findResources("AWS::IAM::Role").AutomationReviewRunner15688E51);
+  assert.match(reviewDispatcher, /"Action":"ssm:GetParameter"/);
+  assert.match(reviewDispatcher, /:parameter\/daymark\/github-qa-app"/);
+  assert.doesNotMatch(reviewDispatcher, /jira-test-author|secretsmanager|ssm:PutParameter/);
+  assert.match(runner, /"Action":"ssm:GetParameter"/);
+  assert.match(runner, /:parameter\/daymark\/github-qa-app"/);
+  assert.match(runner, /:parameter\/daymark\/jira-test-author"/);
+  assert.doesNotMatch(runner, /secretsmanager|ssm:PutParameter/);
   assert.doesNotMatch(JSON.stringify(template.toJSON()), /sk-proj-|ghp_|ngrok|\.env|localhost:5543/);
 });
