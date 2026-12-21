@@ -90,3 +90,57 @@ test("[SCRUM-17] AWS verifies the selected bot account before any Jira write", a
   })).rejects.toThrow("Unexpected Jira bot identity");
   expect(calls).toEqual(["/_edge/tenant_info", "/rest/api/3/myself"]);
 });
+
+test("QA edits its queued comment through completion and ignores duplicate or late notices", async () => {
+  const story = { ...example, key: "SCRUM-18", status: "QA AUTOMATION" };
+  const marker = "Daymark qa report " + "a".repeat(64);
+  const terminal = { title: "QA coverage review" };
+  const fields = {
+    summary: story.summary,
+    labels: story.labels,
+    status: { name: story.status },
+    description: { type: "doc", content: [{ type: "text", text: story.description }] },
+    project: { key: "SCRUM" },
+    issuetype: { name: "Story" },
+  };
+  const human = { id: "1", body: { type: "doc", content: [{ type: "text", text: marker }] },
+    author: { accountId: "human" } };
+  const comments = [human];
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("tenant_info")) return Response.json({ cloudId: "55630bf8-9fbf-4bab-bf46-7df60196d267" });
+    if (url.endsWith("/myself")) return Response.json({ accountId: "qa-bot" });
+    expect(url).toContain("/issue/SCRUM-18");
+    if (init.method === "POST" || init.method === "PUT") {
+      const { body } = JSON.parse(String(init.body));
+      writes.push(init.method);
+      const comment = { id: "2", body, author: { accountId: "qa-bot" } };
+      if (init.method === "POST") {
+        expect(url).toMatch(/\/comment$/);
+        comments.push(comment);
+      } else {
+        expect(url).toMatch(/\/comment\/2$/);
+        comments[1] = comment;
+      }
+      return Response.json(comment);
+    }
+    if (url.includes("/comment?")) return Response.json({ total: comments.length, comments });
+    return Response.json({ fields });
+  });
+  const jira = await reviewJira(story, "qa", {
+    role: "qa", email: "bot@example.invalid", token: "fixture", accountId: "qa-bot",
+  });
+  await jira.qaComment({ title: "QA queued" }, marker, "queued");
+  await jira.qaComment({ title: "QA queued" }, marker, "queued");
+  await jira.qaComment({ title: "QA in progress" }, marker, "running");
+  await jira.qaComment({ title: "QA queued" }, marker, "queued");
+  await jira.qaComment(terminal, marker, "finished");
+  await jira.qaComment({ title: "QA in progress" }, marker, "running");
+  await jira.qaComment(terminal, marker, "finished");
+
+  expect(writes).toEqual(["POST", "PUT", "PUT"]);
+  expect(comments).toHaveLength(2);
+  expect(comments[0]).toBe(human);
+  expect(JSON.stringify(comments[1].body)).toContain(terminal.title);
+  expect(JSON.stringify(comments[1].body)).not.toContain(marker + " running");
+});
