@@ -41,6 +41,8 @@ async function jiraClient(scoped?: ScopedJiraBot) {
   const tenant = await fetch(site + "/_edge/tenant_info", {
     redirect: "error",
     signal: AbortSignal.timeout(15000),
+  }).catch(cause => {
+    throw Error("Jira tenant lookup transport failed", { cause });
   });
   if ((await tenant.json()).cloudId !== "55630bf8-9fbf-4bab-bf46-7df60196d267")
     throw Error("Unexpected Jira tenant");
@@ -59,6 +61,8 @@ async function jiraClient(scoped?: ScopedJiraBot) {
         Accept: "application/json",
       },
       body: body ? JSON.stringify(body) : undefined,
+    }).catch(cause => {
+      throw Error("Jira " + role + " " + method + " transport failed for " + path.split("?")[0], { cause });
     });
     if (!r.ok) throw Error("Jira " + role + " " + method + " returned " + r.status);
     return r.status === 204 ? null : r.json();
