@@ -66,3 +66,20 @@ test("[SCRUM-17] a delayed QA progress event is ignored after the job completes"
   await publishJiraEvents(f.event, config, f.ports);
   assert.deepEqual(f.calls, ["read"]);
 });
+
+test("label mode publishes Product reports for their own Story while QA stays keyed", async () => {
+  const labeled = { ...config, ISSUE: "OFF", REFINEMENT_BY_LABEL: "ON" };
+  const product = fixture("product", "completed");
+  await publishJiraEvents(product.event, labeled, product.ports);
+  assert.deepEqual(product.calls, ["read", "report", "product", [issue, id, "product", "refiner"]]);
+
+  const mismatch = fixture("product", "completed");
+  mismatch.row.issue = "SCRUM-2";
+  await publishJiraEvents(mismatch.event, labeled, mismatch.ports);
+  assert.deepEqual(mismatch.calls, ["read"]);
+
+  for (const qa of [fixture("qa", "completed"), fixture("qa", "pending", "INSERT")]) {
+    await publishJiraEvents(qa.event, labeled, qa.ports);
+    assert.deepEqual(qa.calls, []);
+  }
+});

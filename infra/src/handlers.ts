@@ -21,6 +21,7 @@ import {
   assess,
   digest,
   eventJob,
+  pilotEnabled,
   hash,
   objectKey,
   objectTags,
@@ -54,7 +55,7 @@ async function read(id: string) {
 }
 
 export async function ingress(event: Pick<APIGatewayProxyEventV2, "body" | "headers" | "isBase64Encoded">) {
-  if (!env.ISSUE || env.ISSUE === "OFF") return { statusCode: 503 };
+  if (!pilotEnabled(env)) return { statusCode: 503 };
   const raw = Buffer.from(event.body ?? "", event.isBase64Encoded ? "base64" : "utf8");
   if (raw.length > 96 * 1024) return { statusCode: 413 };
   const signature = event.headers["x-hub-signature"] ?? "";

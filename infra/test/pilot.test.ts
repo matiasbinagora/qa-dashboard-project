@@ -120,6 +120,71 @@ test("only a human handoff or new Story in the enabled pilot qualifies", () => {
   );
 });
 
+test("label mode admits new To Do Stories for Product and keeps QA on the selected key", () => {
+  const otherIssue = "SCRUM-100";
+  const created = {
+    webhookEvent: "jira:issue_created",
+    user: data.user,
+    issue: { key: otherIssue, fields: { ...fields, status: { name: "To Do" } } },
+  };
+  const labeled = { ...config, REFINEMENT_BY_LABEL: "ON" };
+  assert.equal(eventJob(created, config), undefined);
+  for (const ISSUE of [issue, "OFF"]) {
+    const product = eventJob(created, { ...labeled, ISSUE });
+    assert.equal(product?.role, "product");
+    assert.equal(product?.id, digest(otherIssue + "/created"));
+    assert.equal(product?.story.key, otherIssue);
+    assert.equal(product?.revision, undefined);
+  }
+  const edits = { ...created, webhookEvent: "jira:issue_updated" };
+  assert.equal(eventJob(edits, labeled), undefined);
+  for (const update of [
+    { labels: [] },
+    { labels: ["agent-pilot", "foundation"] },
+    { project: { key: "OTHER" } },
+    { issuetype: { name: "Task" } },
+    { status: { name: "In Progress" } },
+  ]) {
+    assert.equal(eventJob({
+      ...created,
+      issue: { ...created.issue, fields: { ...created.issue.fields, ...update } },
+    }, labeled), undefined);
+  }
+  assert.equal(eventJob({ ...data, issue: { ...data.issue, key: otherIssue } }, labeled), undefined);
+  assert.equal(eventJob(data, labeled)?.role, "qa");
+});
+
+test("signed label-mode creation is admitted and a repeat delivery reuses its existing job", async (t) => {
+  fake(t, secrets, { SecretString: "test" }, { SecretString: "test" });
+  const calls = fake(
+    t, db, {}, Object.assign(Error(), { name: "TransactionCanceledException" }),
+    {}, { Item: { id: digest(issue + "/created") } },
+  );
+  const previousMode = process.env.REFINEMENT_BY_LABEL;
+  t.after(() => {
+    process.env.ISSUE = config.ISSUE;
+    if (previousMode === undefined) delete process.env.REFINEMENT_BY_LABEL;
+    else process.env.REFINEMENT_BY_LABEL = previousMode;
+  });
+  process.env.ISSUE = "OFF";
+  process.env.REFINEMENT_BY_LABEL = "OFF";
+  const body = JSON.stringify({
+    webhookEvent: "jira:issue_created",
+    issue: { key: issue, fields: { ...fields, status: { name: "To Do" } } },
+  });
+  const headers = {
+    "x-hub-signature": "sha256=" + createHmac("sha256", "test").update(body).digest("hex"),
+    "x-atlassian-webhook-identifier": "creation",
+  };
+  assert.equal((await ingress({ body, headers, isBase64Encoded: false })).statusCode, 503);
+  process.env.REFINEMENT_BY_LABEL = "ON";
+  assert.equal((await ingress({ body, headers, isBase64Encoded: false })).statusCode, 202);
+  assert.equal((await ingress({
+    body, headers: { ...headers, "x-atlassian-webhook-identifier": "repeat" }, isBase64Encoded: false,
+  })).statusCode, 200);
+  assert.deepEqual(calls[3].input.Key, { id: digest(issue + "/created") });
+});
+
 test("signature covers the raw bytes and the receipt and job share one transaction", async (t) => {
   const raw = JSON.stringify(data);
   const headers = {

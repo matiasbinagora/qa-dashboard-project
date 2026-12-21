@@ -6,6 +6,7 @@ import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-sec
 import { z } from "zod";
 import { publishJiraEvents } from "./jira-events";
 import { syncQaNotice, syncReport } from "./jira-feedback";
+import { pilotAllows } from "./protocol";
 import { reportLink } from "./artifact-links";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -40,7 +41,7 @@ export async function publish(event: DynamoDBStreamEvent) {
       async publish(issue, id, role, report, bot) {
         await syncReport(issue, id, role, report, {
           bot, publish: true, artifact: reportLink(env.BUCKET ?? "", role, id),
-          current: async () => env.ISSUE === issue && env.JIRA_FEEDBACK === "ON",
+          current: async () => env.JIRA_FEEDBACK === "ON" && pilotAllows(issue, role, env),
         });
       },
     });
