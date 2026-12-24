@@ -160,6 +160,8 @@ Human replies still use the explicit comment-ID command. Connecting signed comme
 
 When a current Automation job completes, a dedicated DynamoDB Streams consumer re-reads the journal record, verifies its parent QA job ID and dispatches the `Daymark automation review` workflow on `main`. It sends only the Story key and parent QA job ID. GitHub Actions runs the existing operator verification in disposable Docker containers. After all suites pass, `cli-qa-agent[bot]` pushes the verified test commit to its dedicated branch and opens a draft PR. The Jira Test Author Bot posts links to the PR, workflow run and evidence after the PR exists. A QA Discovery coverage comment can appear earlier because it is a separate workflow.
 
+The review workflow logs when it reads the GitHub `main` ref to verify snapshot freshness. A transient transport failure on that read can trigger up to two retries. Each check still requires the current ref to match the approved snapshot. If the read fails after the retries, the workflow stops before publication.
+
 Deploy with `AutoPublish=OFF`. Configure the following before enabling it.
 
 1. In the GitHub repository, create the `daymark-publish` environment and set its deployment branch policy to the selected branch `main` before provisioning the AWS role.

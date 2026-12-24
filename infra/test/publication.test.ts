@@ -9,7 +9,7 @@ import { assessPair, review, type ReviewPorts } from "../src/publication";
 import { digest } from "../src/protocol";
 import { botLogin, openReview, repo } from "../src/github";
 import { githubPublisher } from "../src/github-app";
-import { githubApi, installationToken } from "../src/github-auth";
+import { githubApi, githubMainHead, installationToken } from "../src/github-auth";
 
 const revision = "1".repeat(40);
 const files = { "lib/tasks.ts": "export const visibleTasks = () => []" };
@@ -214,6 +214,45 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
   assert.equal(await githubApi(token, "repos/" + repo + "/actions/workflows/automation-review.yml/dispatches", {
     ref: "main", inputs: { issue: "SCRUM-16", qa_job_id: qaId },
   }), undefined);
+});
+
+test("[SCRUM-20] a socket failure re-reads the GitHub main ref", async (t) => {
+  let calls = 0;
+  const latest = "9".repeat(40);
+  t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
+    assert.equal(input, "https://api.github.com/repos/" + repo + "/git/ref/heads/main");
+    assert.equal(options.method, "GET");
+    if (++calls === 1) {
+      const cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+      throw new TypeError("fetch failed", { cause });
+    }
+    return Response.json({ object: { sha: latest } });
+  });
+
+  assert.equal(await githubMainHead("test-token"), latest);
+  assert.equal(calls, 2);
+});
+
+test("[SCRUM-20] repeated socket failures exhaust three main-ref attempts", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    const cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+    throw new TypeError("fetch failed", { cause });
+  });
+
+  await assert.rejects(githubMainHead("test-token"), /GitHub API transport failed/);
+  assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("[SCRUM-20] a forbidden or invalid main-ref response stops immediately", async (t) => {
+  let response = new Response(null, { status: 403 });
+  const fetch = t.mock.method(globalThis, "fetch", async () => response);
+
+  await assert.rejects(githubMainHead("test-token"), /HTTP 403/);
+  assert.equal(fetch.mock.callCount(), 1);
+
+  response = Response.json({ object: { sha: "invalid" } });
+  await assert.rejects(githubMainHead("test-token"));
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("[SCRUM-15] repair one failed proposal and publish only the rechecked SHA", async () => {

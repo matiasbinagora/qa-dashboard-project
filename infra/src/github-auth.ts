@@ -1,5 +1,7 @@
 import { sign } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { sha } from "../../agents/contracts";
 import { repo } from "./github";
 
 export const githubAppCredentials = z.strictObject({
@@ -25,6 +27,29 @@ export async function githubApi(token: string, path: string, body?: object): Pro
   });
   if (!response.ok) throw Error("GitHub API request failed (HTTP " + response.status + ")");
   return response.status === 204 ? undefined : response.json();
+}
+
+export async function githubMainHead(token: string) {
+  const read = async () => z.object({ object: z.object({ sha }) }).parse(
+    await githubApi(token, "repos/" + repo + "/git/ref/heads/main"),
+  ).object.sha;
+
+  for (const delay of [250, 750]) {
+    try {
+      return await read();
+    } catch (error) {
+      const transport = error instanceof Error ? error.cause : undefined;
+      const code = transport instanceof Error
+        ? (transport.cause as NodeJS.ErrnoException | undefined)?.code
+        : undefined;
+      const timeout = transport instanceof Error && transport.name === "TimeoutError";
+      if (!timeout && !["UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "ECONNRESET", "ETIMEDOUT", "EAI_AGAIN"].includes(code ?? ""))
+        throw error;
+      console.warn("Retrying GitHub main ref read after a transport failure");
+      await sleep(delay);
+    }
+  }
+  return read();
 }
 
 export async function installationToken(

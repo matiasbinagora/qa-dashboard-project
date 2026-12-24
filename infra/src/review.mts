@@ -12,7 +12,7 @@ import { branch, git, snapshot } from "../../agents/repository";
 import { dockerAgent } from "../../agents/runtime";
 import { botLogin, openReview, remote, repo } from "./github";
 import { botEmail, githubPublisher } from "./github-app";
-import { githubApi, githubAppCredentials } from "./github-auth";
+import { githubAppCredentials, githubMainHead } from "./github-auth";
 import { readReviewParameter, reviewParameters } from "./review-parameters";
 import { digest, hash, pilotAllows } from "./protocol";
 import { assessPair, review } from "./publication";
@@ -38,11 +38,10 @@ const aws = (...args: string[]) =>
     "json",
     ...args,
   );
-async function mainHead(workflowToken?: string) {
+async function mainHead(stage: string, workflowToken?: string) {
   if (!workflowToken) return sha.parse(git(["ls-remote", remote, "refs/heads/main"]).split("\t")[0]);
-  return z.object({ object: z.object({ sha }) }).parse(
-    await githubApi(workflowToken, "repos/" + repo + "/git/ref/heads/main"),
-  ).object.sha;
+  console.log("Checking the GitHub main ref:", stage);
+  return githubMainHead(workflowToken);
 }
 
 function stackInputs(
@@ -151,7 +150,7 @@ async function main() {
     evidence(stack, digest(id + "/automation"), "automation"),
   );
   console.log("Verified both reports and Git snapshot for", issue, base);
-  if ((await mainHead(workflowToken)) !== base) throw Error("Stale snapshot. Run QA again on current main.");
+  if ((await mainHead("after loading evidence", workflowToken)) !== base) throw Error("Stale snapshot. Run QA again on current main.");
   const jira = await reviewJira(pair.story, "automation", values.automated ? {
     ...z.strictObject({ email: z.email(), token: z.string().min(1) })
       .parse(await readReviewParameter(reviewParameters.jiraTestAuthor)),
@@ -187,7 +186,7 @@ async function main() {
     const result = await review(
       pair,
       {
-        current: async () => {
+        current: async (stage) => {
           const current = stackInputs(issue, { automated: values.automated });
           return (
             current.revision === base &&
@@ -195,7 +194,7 @@ async function main() {
             current.table === stack.table &&
             current.bucket === stack.bucket &&
             current.botIds === stack.botIds &&
-            (await mainHead(workflowToken)) === base &&
+            (await mainHead(stage, workflowToken)) === base &&
             (await jira.current())
           );
         },
