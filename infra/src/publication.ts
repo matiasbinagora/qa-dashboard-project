@@ -55,7 +55,7 @@ export function assessPair(issue: string, qaId: string, files: Snapshot, qa: Evi
 type Pair = ReturnType<typeof assessPair>;
 type Failure = { previous: Proposal; failedSuites: z.infer<typeof suite>[] };
 export interface ReviewPorts {
-  current(): Promise<boolean>;
+  current(stage: "before checks" | "after checks"): Promise<boolean>;
   candidate(changes: Proposal): Promise<string>;
   checks(head: string): Promise<Report[]>;
   repair?(feedback: Failure): Promise<unknown>;
@@ -75,7 +75,7 @@ export async function review(pair: Pair, ports: ReviewPorts, publish = false) {
   };
   let changes = pair.changes;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (!(await ports.current())) return { state: "blocked", reason: "stale input" };
+    if (!(await ports.current("before checks"))) return { state: "blocked", reason: "stale input" };
     checkPatch(issue, gaps, changes, files);
     const head = sha.parse(await ports.candidate(changes));
     if (head === revision) throw Error("Expected a new test commit");
@@ -99,7 +99,7 @@ export async function review(pair: Pair, ports: ReviewPorts, publish = false) {
           r.exitCode,
       )
       .join("\n");
-    if (!(await ports.current())) return { state: "blocked", reason: "stale input", head };
+    if (!(await ports.current("after checks"))) return { state: "blocked", reason: "stale input", head };
     if (verify(head, expected, reports)) {
       if (!publish) return { state: "verified", head, summary, attempt };
       const url = await ports.publish(head, summary);
