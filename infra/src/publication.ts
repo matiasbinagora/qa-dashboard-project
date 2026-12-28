@@ -95,7 +95,7 @@ export async function publishProposal(
   const summary = "Generated tests were not executed. Review the assertions and run the relevant suites before merging.";
   const url = await ports.publish(head, summary);
   await ports.comment("Test proposal ready for manual validation", { url, summary });
-  return { state: "draft", head, summary, url };
+  return { state: "review", head, summary, url };
 }
 
 export async function review(pair: Pair, ports: ReviewPorts, publish = false) {

@@ -83,7 +83,6 @@ async function publish(base: string, head: string) {
     "main",
     "--head",
     ref,
-    "--draft",
     "--title",
     "[" + issue + "] Verify title search across matching tasks",
     "--body",

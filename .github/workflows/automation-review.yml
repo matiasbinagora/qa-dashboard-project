@@ -13,7 +13,7 @@ on:
         type: string
         required: true
       mode:
-        description: Publish a draft proposal or run full verification
+        description: Publish a proposal for review or run full verification
         type: choice
         default: proposal
         options:
@@ -67,7 +67,7 @@ jobs:
           role-to-assume: ${{ vars.DAYMARK_REVIEW_ROLE_ARN }}
           aws-region: us-east-1
           role-duration-seconds: 1200
-      - name: Review and publish draft
+      - name: Review and publish pull request
         env:
           ISSUE: ${{ inputs.issue }}
           QA_JOB_ID: ${{ inputs.qa_job_id }}
