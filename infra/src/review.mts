@@ -236,7 +236,7 @@ async function main() {
       comment: async (title, publication) => {
         if (publication) await jira.comment(
           { title, sections: [{ heading: "Validation status", items: publication.summary.split("\n") }],
-            links: [{ label: "Review the draft pull request", href: publication.url }, ...artifacts] },
+            links: [{ label: "Review the pull request", href: publication.url }, ...artifacts] },
           "Daymark review " + id + " " + digest(publication.url),
         );
       },

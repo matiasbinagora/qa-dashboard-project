@@ -52,10 +52,10 @@ export async function openReview(
   if (!existing) publisher.gitRemote(["push", "--force-with-lease=refs/heads/" + ref + ":", remote, head + ":refs/heads/" + ref]);
   if (mainHead() !== base || readRef(ref) !== head)
     throw Error("GitHub refs changed during publication");
-  const pr = pullRequest.extend({ draft: z.literal(true) }).parse(await publisher.api("pulls", {
+  const pr = pullRequest.extend({ draft: z.literal(false) }).parse(await publisher.api("pulls", {
     head: ref,
     base: "main",
-    draft: true,
+    draft: false,
     title: "[" + issue + "] Review generated test coverage",
     body: (validation === "not-run" ? "## Manual validation required\n\n" : "## Test verification\n\n") +
       summary.split("\n").map(line => "- " + line).join("\n") +
@@ -64,6 +64,6 @@ export async function openReview(
         .map(item => "- [" + item.label + "](" + item.href + ")").join("\n") +
       "\n\nReview the assertions before merging.",
   }));
-  if (pr.head.sha !== head) throw Error("Draft PR head differs from the candidate SHA");
+  if (pr.head.sha !== head) throw Error("Pull request head differs from the candidate SHA");
   return pr.html_url;
 }

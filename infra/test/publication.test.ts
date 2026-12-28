@@ -82,7 +82,7 @@ test("[SCRUM-15] dry run checks all suites and never publishes", async () => {
   assert.deepEqual(events, []);
 });
 
-test("proposal mode opens a draft and then links it without testing or repairing", async () => {
+test("proposal mode opens a pull request and then links it without testing or repairing", async () => {
   const { ports, events } = setup();
   ports.checks = async () => assert.fail("Proposal mode ran tests");
   ports.repair = async () => assert.fail("Proposal mode ran a repair");
@@ -97,8 +97,8 @@ test("proposal mode opens a draft and then links it without testing or repairing
     assert.equal(publication?.url, "https://github.com/example/repo/pull/1");
     await comment(message, publication);
   };
-  const draft = await publishProposal(pair(), ports);
-  assert.equal(draft.state, "draft");
+  const result = await publishProposal(pair(), ports);
+  assert.equal(result.state, "review");
   assert.deepEqual(events, ["PR", "comment"]);
 });
 
@@ -144,7 +144,7 @@ test("[SCRUM-15] a repair may not overwrite application code", async () => {
   assert.deepEqual(events, []);
 });
 
-test("[SCRUM-15] publish one bot-authored draft and reject conflicting publication", async () => {
+test("[SCRUM-15] publish one bot-authored pull request ready for review and reject conflicting publication", async () => {
   const head = "a".repeat(40);
   let remoteHead = "";
   let created = 0;
@@ -161,17 +161,17 @@ test("[SCRUM-15] publish one bot-authored draft and reject conflicting publicati
   };
   let author = botLogin;
   const api = async (path: string, body?: object) => {
-    const pr = { head: { sha: head }, state: "open", html_url: url, user: { login: author }, draft: true };
+    const pr = { head: { sha: head }, state: "open", html_url: url, user: { login: author }, draft: false };
     if (path.startsWith("pulls?")) {
       const query = new URLSearchParams(path.slice("pulls?".length));
       assert.equal(query.get("head"), "matiasbinagora:" + branch);
       return created ? [pr] : [];
     }
     assert.equal(path, "pulls");
-    const draft = body as { draft: boolean; body: string };
-    assert.equal(draft.draft, true);
-    assert.match(draft.body, /^## Manual validation required/);
-    assert.match(draft.body, /Generated tests were not executed/);
+    const request = body as { draft: boolean; body: string };
+    assert.equal(request.draft, false);
+    assert.match(request.body, /^## Manual validation required/);
+    assert.match(request.body, /Generated tests were not executed/);
     created++;
     return pr;
   };
