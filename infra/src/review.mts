@@ -70,6 +70,7 @@ function stackInputs(
     revision: sha.parse(param("Revision")),
     snapshotHash: hash.parse(param("SnapshotHash")),
     botIds: param("BotIds"),
+    model: z.string().min(1).parse(param("Model")),
   };
 }
 
@@ -114,8 +115,8 @@ async function main() {
   });
   const issue = key.parse(values.issue);
   if (values.automated && (process.env.GITHUB_ACTIONS !== "true" ||
-    !values.publish || values.product || values["qa-comment"] || values.reply || values.repair))
-    throw Error("Automated review only supports publication without repair");
+    !values.publish || values.product || values["qa-comment"] || values.reply))
+    throw Error("Automated review only supports test proposal publication");
   const workflowToken = values.automated ? z.string().min(1).parse(process.env.DAYMARK_WORKFLOW_TOKEN) : undefined;
   if (values.product && values["qa-comment"]) throw Error("Select one Jira report role");
   if (values.reply && (!values.product || !values.publish || !/^\d{1,20}$/.test(values.reply)))
@@ -194,6 +195,7 @@ async function main() {
             current.table === stack.table &&
             current.bucket === stack.bucket &&
             current.botIds === stack.botIds &&
+            current.model === stack.model &&
             (await mainHead(stage, workflowToken)) === base &&
             (await jira.current())
           );
@@ -201,15 +203,24 @@ async function main() {
         candidate: (changes) => branch(issue, base, changes),
         checks: isolatedChecks,
         repair: values.repair
-          ? (feedback) =>
-              dockerAgent({
+          ? ({ gaps, previous, failedSuites }) => {
+              console.log("Attempting one repair for", issue, failedSuites.join(", "));
+              const model = values.automated ? {
+                model: stack.model,
+                apiKey: z.string().min(1).parse(JSON.parse(aws(
+                  "secretsmanager", "get-secret-value", "--secret-id", "daymark/openai",
+                  "--query", "SecretString",
+                ))),
+              } : undefined;
+              return dockerAgent({
                 role: "automation",
                 story: pair.story,
                 revision: base,
                 files: pair.files,
-                gaps: pair.gaps,
-                repair: { ...feedback, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
-              })
+                gaps,
+                repair: { previous, failedSuites, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
+              }, model);
+            }
           : undefined,
         publish: async (head, summary) => {
           console.log("All isolated checks passed for", issue, head);

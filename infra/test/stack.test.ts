@@ -162,13 +162,29 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   });
   assert.doesNotMatch(dispatcher, /DemoTask|secretsmanager/);
   const reviewDispatcher = JSON.stringify(policies.find(([id]) => id.startsWith("automationReviewServiceRole"))?.[1]);
-  const runner = JSON.stringify(template.findResources("AWS::IAM::Role").AutomationReviewRunner15688E51);
+  const runnerRole = template.findResources("AWS::IAM::Role").AutomationReviewRunner15688E51;
+  const runner = JSON.stringify(runnerRole);
   assert.match(reviewDispatcher, /"Action":"ssm:GetParameter"/);
   assert.match(reviewDispatcher, /:parameter\/daymark\/github-qa-app"/);
   assert.doesNotMatch(reviewDispatcher, /jira-test-author|secretsmanager|ssm:PutParameter/);
   assert.match(runner, /"Action":"ssm:GetParameter"/);
   assert.match(runner, /:parameter\/daymark\/github-qa-app"/);
   assert.match(runner, /:parameter\/daymark\/jira-test-author"/);
-  assert.doesNotMatch(runner, /secretsmanager|ssm:PutParameter/);
+  assert.doesNotMatch(runner, /ssm:PutParameter/);
+  const runnerStatements: { Action: string | string[]; Resource: unknown }[] =
+    runnerRole.Properties.Policies.flatMap(
+      (policy: { PolicyDocument: { Statement: unknown[] } }) => policy.PolicyDocument.Statement,
+    );
+  assert.deepEqual(
+    runnerStatements.filter(statement => JSON.stringify(statement.Action).includes("secretsmanager:")),
+    [{
+      Action: "secretsmanager:GetSecretValue",
+      Effect: "Allow",
+      Resource: { "Fn::Join": ["", [
+        "arn:", { Ref: "AWS::Partition" }, ":secretsmanager:", { Ref: "AWS::Region" },
+        ":", { Ref: "AWS::AccountId" }, ":secret:daymark/openai-??????",
+      ]] },
+    }],
+  );
   assert.doesNotMatch(JSON.stringify(template.toJSON()), /sk-proj-|ghp_|ngrok|\.env|localhost:5543/);
 });

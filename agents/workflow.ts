@@ -29,7 +29,7 @@ export type Report = {
   revision: string;
   suite: z.infer<typeof suite>;
   exitCode: number;
-  tests: { title: string; status: string }[];
+  tests: { title: string; status: string; file?: string }[];
 };
 export interface Ports {
   story: (issue: string) => Promise<Story>;
