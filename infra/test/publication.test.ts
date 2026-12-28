@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { answers, example } from "../../agents/fixtures";
 import { parseReport } from "../../agents/checks";
 import { testFile } from "../../agents/contracts";
-import { assessPair, review, type ReviewPorts } from "../src/publication";
+import { assessPair, publishProposal, review, type ReviewPorts } from "../src/publication";
 import { digest } from "../src/protocol";
 import { botLogin, openReview, repo } from "../src/github";
 import { githubPublisher } from "../src/github-app";
@@ -82,6 +82,36 @@ test("[SCRUM-15] dry run checks all suites and never publishes", async () => {
   assert.deepEqual(events, []);
 });
 
+test("proposal mode opens a draft and then links it without testing or repairing", async () => {
+  const { ports, events } = setup();
+  ports.checks = async () => assert.fail("Proposal mode ran tests");
+  ports.repair = async () => assert.fail("Proposal mode ran a repair");
+  ports.current = async stage => {
+    assert.equal(stage, "before publication");
+    return true;
+  };
+  const comment = ports.comment;
+  ports.comment = async (message, publication) => {
+    assert.equal(message, "Test proposal ready for manual validation");
+    assert.match(publication?.summary ?? "", /not executed/);
+    assert.equal(publication?.url, "https://github.com/example/repo/pull/1");
+    await comment(message, publication);
+  };
+  const draft = await publishProposal(pair(), ports);
+  assert.equal(draft.state, "draft");
+  assert.deepEqual(events, ["PR", "comment"]);
+});
+
+test("proposal mode rejects stale inputs and changes outside the approved test files", async () => {
+  const { ports, events } = setup();
+  ports.current = async () => false;
+  assert.equal((await publishProposal(pair(), ports)).state, "blocked");
+  const tampered = pair();
+  tampered.changes = { files: [{ path: "lib/tasks.ts", source: "Unexpected change" }] };
+  await assert.rejects(publishProposal(tampered, ports), /Rejected test proposal/);
+  assert.deepEqual(events, []);
+});
+
 test("[SCRUM-15] at most one repair and no publication if the second run fails", async () => {
   const { ports, events } = setup();
   const pass = ports.checks;
@@ -138,14 +168,18 @@ test("[SCRUM-15] publish one bot-authored draft and reject conflicting publicati
       return created ? [pr] : [];
     }
     assert.equal(path, "pulls");
-    assert.equal((body as { draft: boolean }).draft, true);
+    const draft = body as { draft: boolean; body: string };
+    assert.equal(draft.draft, true);
+    assert.match(draft.body, /^## Manual validation required/);
+    assert.match(draft.body, /Generated tests were not executed/);
     created++;
     return pr;
   };
   const publisher = { api, gitRemote: git };
-  const publish = () => openReview(example.key, revision, head, branch, "All passed", git, publisher, [
+  const publish = () => openReview(example.key, revision, head, branch,
+    "Generated tests were not executed.", git, publisher, [
     {label:"QA report",href:"https://s3.console.aws.amazon.com/s3/object/example"},
-  ]);
+  ], "not-run");
   await assert.rejects(openReview(example.key, revision, head, "main", "All passed", git, publisher), /dedicated QA/);
   assert.equal(await publish(), url);
   assert.equal(await publish(), url);

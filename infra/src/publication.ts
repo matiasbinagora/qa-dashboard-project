@@ -73,12 +73,29 @@ function repairableGaps(pair: Pair, reports: Report[]): Pair["gaps"] {
   return pair.gaps.filter(gap => failedFiles.has(testFile(pair.issue, gap.suite, gap.criterion)));
 }
 export interface ReviewPorts {
-  current(stage: "before checks" | "after checks"): Promise<boolean>;
+  current(stage: "before checks" | "after checks" | "before publication"): Promise<boolean>;
   candidate(changes: Proposal): Promise<string>;
   checks(head: string): Promise<Report[]>;
   repair?(feedback: Failure): Promise<unknown>;
   publish(head: string, summary: string): Promise<string>;
   comment(message: string, publication?: { url: string; summary: string }): Promise<void>;
+}
+
+export async function publishProposal(
+  pair: Pair,
+  ports: Pick<ReviewPorts, "current" | "candidate" | "publish" | "comment">,
+) {
+  const { issue, revision, gaps, changes, files } = pair;
+  checkPatch(issue, gaps, changes, files);
+  const head = sha.parse(await ports.candidate(changes));
+  if (head === revision) throw Error("Expected a new test commit");
+  if (!(await ports.current("before publication")))
+    return { state: "blocked", reason: "stale input", head };
+
+  const summary = "Generated tests were not executed. Review the assertions and run the relevant suites before merging.";
+  const url = await ports.publish(head, summary);
+  await ports.comment("Test proposal ready for manual validation", { url, summary });
+  return { state: "draft", head, summary, url };
 }
 
 export async function review(pair: Pair, ports: ReviewPorts, publish = false) {

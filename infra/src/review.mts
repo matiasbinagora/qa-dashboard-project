@@ -15,7 +15,7 @@ import { botEmail, githubPublisher } from "./github-app";
 import { githubAppCredentials, githubMainHead } from "./github-auth";
 import { readReviewParameter, reviewParameters } from "./review-parameters";
 import { digest, hash, pilotAllows } from "./protocol";
-import { assessPair, review } from "./publication";
+import { assessPair, publishProposal, review, type ReviewPorts } from "./publication";
 import { syncReport } from "./jira-feedback";
 import { reportLink, revisionLink } from "./artifact-links";
 
@@ -111,12 +111,16 @@ async function main() {
       "qa-comment": { type: "boolean" },
       reply: { type: "string" },
       automated: { type: "boolean" },
+      "proposal-only": { type: "boolean" },
     },
   });
   const issue = key.parse(values.issue);
   if (values.automated && (process.env.GITHUB_ACTIONS !== "true" ||
     !values.publish || values.product || values["qa-comment"] || values.reply))
     throw Error("Automated review only supports test proposal publication");
+  const proposalOnly = values["proposal-only"] === true;
+  if (proposalOnly && (!values.automated || values.repair))
+    throw Error("Proposal-only publication requires automated mode without repair");
   const workflowToken = values.automated ? z.string().min(1).parse(process.env.DAYMARK_WORKFLOW_TOKEN) : undefined;
   if (values.product && values["qa-comment"]) throw Error("Select one Jira report role");
   if (values.reply && (!values.product || !values.publish || !/^\d{1,20}$/.test(values.reply)))
@@ -165,7 +169,7 @@ async function main() {
   ];
   if (values.automated) {
     const runId = z.string().regex(/^\d+$/).parse(process.env.GITHUB_RUN_ID);
-    artifacts.push({ label: "Verification workflow run", href: "https://github.com/" + repo + "/actions/runs/" + runId });
+    artifacts.push({ label: "Workflow run", href: "https://github.com/" + repo + "/actions/runs/" + runId });
   }
   const objects = git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
   const timestamp = git(["show", "-s", "--format=%cI", base]);
@@ -184,61 +188,60 @@ async function main() {
       GIT_COMMITTER_EMAIL: botEmail,
       GIT_COMMITTER_DATE: timestamp,
     });
-    const result = await review(
-      pair,
-      {
-        current: async (stage) => {
-          const current = stackInputs(issue, { automated: values.automated });
-          return (
-            current.revision === base &&
-            current.snapshotHash === stack.snapshotHash &&
-            current.table === stack.table &&
-            current.bucket === stack.bucket &&
-            current.botIds === stack.botIds &&
-            current.model === stack.model &&
-            (await mainHead(stage, workflowToken)) === base &&
-            (await jira.current())
-          );
-        },
-        candidate: (changes) => branch(issue, base, changes),
-        checks: isolatedChecks,
-        repair: values.repair
-          ? ({ gaps, previous, failedSuites }) => {
-              console.log("Attempting one repair for", issue, failedSuites.join(", "));
-              const model = values.automated ? {
-                model: stack.model,
-                apiKey: z.string().min(1).parse(JSON.parse(aws(
-                  "secretsmanager", "get-secret-value", "--secret-id", "daymark/openai",
-                  "--query", "SecretString",
-                ))),
-              } : undefined;
-              return dockerAgent({
-                role: "automation",
-                story: pair.story,
-                revision: base,
-                files: pair.files,
-                gaps,
-                repair: { previous, failedSuites, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
-              }, model);
-            }
-          : undefined,
-        publish: async (head, summary) => {
-          console.log("All isolated checks passed for", issue, head);
-          const credentials = values.automated
-            ? githubAppCredentials.parse(await readReviewParameter(reviewParameters.githubApp))
-            : undefined;
-          return openReview(issue, base, head, ref, summary, git, await githubPublisher(credentials), artifacts);
-        },
-        comment: async (title, publication) => {
-          if (publication) await jira.comment(
-            { title, sections: [{ heading: "Test verification", items: publication.summary.split("\n") }],
-              links: [{ label: "Review the draft pull request", href: publication.url }, ...artifacts] },
-            "Daymark review " + id + " " + digest(publication.url),
-          );
-        },
+    const ports: ReviewPorts = {
+      current: async (stage) => {
+        const current = stackInputs(issue, { automated: values.automated });
+        return (
+          current.revision === base &&
+          current.snapshotHash === stack.snapshotHash &&
+          current.table === stack.table &&
+          current.bucket === stack.bucket &&
+          current.botIds === stack.botIds &&
+          current.model === stack.model &&
+          (await mainHead(stage, workflowToken)) === base &&
+          (await jira.current())
+        );
       },
-      values.publish,
-    );
+      candidate: (changes) => branch(issue, base, changes),
+      checks: isolatedChecks,
+      repair: values.repair
+        ? ({ gaps, previous, failedSuites }) => {
+            console.log("Attempting one repair for", issue, failedSuites.join(", "));
+            const model = values.automated ? {
+              model: stack.model,
+              apiKey: z.string().min(1).parse(JSON.parse(aws(
+                "secretsmanager", "get-secret-value", "--secret-id", "daymark/openai",
+                "--query", "SecretString",
+              ))),
+            } : undefined;
+            return dockerAgent({
+              role: "automation",
+              story: pair.story,
+              revision: base,
+              files: pair.files,
+              gaps,
+              repair: { previous, failedSuites, resetScript: git(["show", base + ":scripts/reset.mjs"]) },
+            }, model);
+          }
+        : undefined,
+      publish: async (head, summary) => {
+        console.log(proposalOnly ? "Publishing an unexecuted test proposal for" : "All isolated checks passed for",
+          issue, head);
+        const credentials = values.automated
+          ? githubAppCredentials.parse(await readReviewParameter(reviewParameters.githubApp))
+          : undefined;
+        return openReview(issue, base, head, ref, summary, git, await githubPublisher(credentials), artifacts,
+          proposalOnly ? "not-run" : "verified");
+      },
+      comment: async (title, publication) => {
+        if (publication) await jira.comment(
+          { title, sections: [{ heading: "Validation status", items: publication.summary.split("\n") }],
+            links: [{ label: "Review the draft pull request", href: publication.url }, ...artifacts] },
+          "Daymark review " + id + " " + digest(publication.url),
+        );
+      },
+    };
+    const result = proposalOnly ? await publishProposal(pair, ports) : await review(pair, ports, values.publish);
     console.log(JSON.stringify(result));
     if (result.state === "blocked") process.exitCode = 1;
   } finally {

@@ -25,6 +25,7 @@ export async function openReview(
     gitRemote: (args: string[]) => string;
   },
   artifacts: ArtifactLink[] = [],
+  validation: "verified" | "not-run" = "verified",
 ) {
   key.parse(issue);
   sha.parse(base);
@@ -39,7 +40,7 @@ export async function openReview(
     "-ac[1-9]\\d*\\.test|e2e/" + issue + "-ac[1-9]\\d*\\.spec)\\.ts$");
   if (!changed || changed.split("\n").some(line => !addition.test(line))) throw Error("Expected test additions only");
   const existing = readRef(ref);
-  if (existing && existing !== head) throw Error("Remote branch differs from verified SHA");
+  if (existing && existing !== head) throw Error("Remote branch differs from the candidate SHA");
   const query = new URLSearchParams({ base: "main", head: repo.split("/")[0] + ":" + ref, state: "all" });
   const prs = z.array(z.unknown()).parse(await publisher.api("pulls?" + query));
   if (prs.length) {
@@ -56,12 +57,13 @@ export async function openReview(
     base: "main",
     draft: true,
     title: "[" + issue + "] Review generated test coverage",
-    body: "## Test verification\n\n" + summary.split("\n").map(line => "- " + line).join("\n") +
+    body: (validation === "not-run" ? "## Manual validation required\n\n" : "## Test verification\n\n") +
+      summary.split("\n").map(line => "- " + line).join("\n") +
       "\n\n## Evidence\n\n" +
       [{ label: "Jira Story", href: "https://binagora-matias.atlassian.net/browse/" + issue }, ...artifacts]
         .map(item => "- [" + item.label + "](" + item.href + ")").join("\n") +
       "\n\nReview the assertions before merging.",
   }));
-  if (pr.head.sha !== head) throw Error("Draft PR head differs from verified SHA");
+  if (pr.head.sha !== head) throw Error("Draft PR head differs from the candidate SHA");
   return pr.html_url;
 }

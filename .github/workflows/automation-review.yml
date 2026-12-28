@@ -1,4 +1,5 @@
 name: Daymark automation review
+run-name: Daymark ${{ inputs.issue }} (${{ inputs.mode || 'proposal' }})
 
 on:
   workflow_dispatch:
@@ -11,6 +12,13 @@ on:
         description: Verified parent QA job ID
         type: string
         required: true
+      mode:
+        description: Publish a draft proposal or run full verification
+        type: choice
+        default: proposal
+        options:
+          - proposal
+          - verify
 
 permissions: {}
 
@@ -32,8 +40,10 @@ jobs:
         env:
           ISSUE: ${{ inputs.issue }}
           QA_JOB_ID: ${{ inputs.qa_job_id }}
+          REVIEW_MODE: ${{ inputs.mode || 'proposal' }}
         run: |
           [[ "$ISSUE" =~ ^SCRUM-[1-9][0-9]*$ && "$QA_JOB_ID" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$REVIEW_MODE" == proposal || "$REVIEW_MODE" == verify ]]
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -41,11 +51,14 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Prepare Docker checks
+      - name: Install review dependencies
         run: |
           git remote set-url origin https://github.com/matiasbinagora/qa-dashboard-project.git
           npm ci
           npm --prefix infra ci
+      - name: Prepare Docker checks
+        if: inputs.mode == 'verify'
+        run: |
           docker pull postgres:16-alpine
           docker build -f agents/Checks.Dockerfile -t daymark-checks:phase4 .
           docker build -f agents/Dockerfile -t daymark-agent:phase4 .
@@ -54,10 +67,15 @@ jobs:
           role-to-assume: ${{ vars.DAYMARK_REVIEW_ROLE_ARN }}
           aws-region: us-east-1
           role-duration-seconds: 1200
-      - name: Verify and publish
+      - name: Review and publish draft
         env:
           ISSUE: ${{ inputs.issue }}
           QA_JOB_ID: ${{ inputs.qa_job_id }}
+          REVIEW_MODE: ${{ inputs.mode || 'proposal' }}
           DAYMARK_WORKFLOW_TOKEN: ${{ github.token }}
         run: |
-          node --import tsx infra/src/review.mts --automated --issue "$ISSUE" --qa "$QA_JOB_ID" --repair --publish
+          mode=(--proposal-only)
+          if [[ "$REVIEW_MODE" == verify ]]; then
+            mode=(--repair)
+          fi
+          node --import tsx infra/src/review.mts --automated --issue "$ISSUE" --qa "$QA_JOB_ID" --publish "${mode[@]}"
