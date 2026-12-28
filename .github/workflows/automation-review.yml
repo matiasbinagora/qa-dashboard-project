@@ -48,6 +48,7 @@ jobs:
           npm --prefix infra ci
           docker pull postgres:16-alpine
           docker build -f agents/Checks.Dockerfile -t daymark-checks:phase4 .
+          docker build -f agents/Dockerfile -t daymark-agent:phase4 .
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
           role-to-assume: ${{ vars.DAYMARK_REVIEW_ROLE_ARN }}
@@ -59,4 +60,4 @@ jobs:
           QA_JOB_ID: ${{ inputs.qa_job_id }}
           DAYMARK_WORKFLOW_TOKEN: ${{ github.token }}
         run: |
-          node --import tsx infra/src/review.mts --automated --issue "$ISSUE" --qa "$QA_JOB_ID" --publish
+          node --import tsx infra/src/review.mts --automated --issue "$ISSUE" --qa "$QA_JOB_ID" --repair --publish

@@ -7,6 +7,7 @@ import {
   proposal,
   sha,
   suite,
+  testFile,
   type Proposal,
   type Snapshot,
 } from "../../agents/contracts";
@@ -53,7 +54,24 @@ export function assessPair(issue: string, qaId: string, files: Snapshot, qa: Evi
 }
 
 type Pair = ReturnType<typeof assessPair>;
-type Failure = { previous: Proposal; failedSuites: z.infer<typeof suite>[] };
+type Failure = { previous: Proposal; failedSuites: z.infer<typeof suite>[]; gaps: Pair["gaps"] };
+
+function repairableGaps(pair: Pair, reports: Report[]): Pair["gaps"] {
+  const failedFiles = new Set<string>();
+  for (const report of reports) {
+    const failures = report.tests.filter(test => test.status !== "passed");
+    if (report.exitCode !== (failures.length ? 1 : 0)) return [];
+    for (const test of failures) {
+      const gap = pair.gaps.find(gap =>
+        gap.suite === report.suite && test.file === testFile(pair.issue, gap.suite, gap.criterion) &&
+        test.title === "[" + pair.issue + "] " + gap.scenario,
+      );
+      if (!gap || test.status !== "failed" || !test.file) return [];
+      failedFiles.add(test.file);
+    }
+  }
+  return pair.gaps.filter(gap => failedFiles.has(testFile(pair.issue, gap.suite, gap.criterion)));
+}
 export interface ReviewPorts {
   current(stage: "before checks" | "after checks"): Promise<boolean>;
   candidate(changes: Proposal): Promise<string>;
@@ -108,20 +126,20 @@ export async function review(pair: Pair, ports: ReviewPorts, publish = false) {
     }
 
     // Never pass arbitrary test output, logs or credentials to the repair model.
-    const failedSuites = reports
-      .filter((r) =>
-        r.tests.some(
-          (t) =>
-            t.status === "failed" &&
-            gaps.some((g) => g.suite === r.suite && t.title === "[" + issue + "] " + g.scenario),
-        ),
-      )
-      .map((r) => r.suite);
-    if (attempt === 1 && ports.repair && failedSuites.length) {
-      const repaired = proposal.parse(await ports.repair({ previous: changes, failedSuites }));
-      if (!isDeepStrictEqual(repaired, changes)) {
-        changes = repaired;
-        continue;
+    if (attempt === 1 && ports.repair) {
+      const targets = repairableGaps(pair, reports);
+      if (targets.length) {
+        const paths = new Set(targets.map(gap => testFile(issue, gap.suite, gap.criterion)));
+        const previous = { files: changes.files.filter(file => paths.has(file.path)) };
+        const failedSuites = [...new Set(targets.map(gap => gap.suite))];
+        const repaired = proposal.parse(await ports.repair({ previous, failedSuites, gaps: targets }));
+        checkPatch(issue, targets, repaired, files);
+        const sources = new Map(repaired.files.map(file => [file.path, file.source]));
+        const next = { files: changes.files.map(file => ({ ...file, source: sources.get(file.path) ?? file.source })) };
+        if (!isDeepStrictEqual(next, changes)) {
+          changes = next;
+          continue;
+        }
       }
     }
     if (publish) await ports.comment(["Test proposal blocked. No PR opened.", summary].join("\n"));

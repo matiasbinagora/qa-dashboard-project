@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answers, example } from "../../agents/fixtures";
+import { parseReport } from "../../agents/checks";
+import { testFile } from "../../agents/contracts";
 import { assessPair, review, type ReviewPorts } from "../src/publication";
 import { digest } from "../src/protocol";
 import { botLogin, openReview, repo } from "../src/github";
@@ -61,7 +63,8 @@ function setup() {
         revision: head,
         suite,
         exitCode: 0,
-        tests: [{ title: suite === "unit" ? title : "existing", status: "passed" }],
+        tests: [{ title: suite === "unit" ? title : "existing", status: "passed",
+          file: suite === "unit" ? answers.automation.files[0].path : undefined }],
       })),
     publish: async () => {
       events.push("PR");
@@ -84,6 +87,7 @@ test("[SCRUM-15] at most one repair and no publication if the second run fails",
   const pass = ports.checks;
   ports.checks = async (head) => {
     const reports = await pass(head);
+    reports[0].exitCode = 1;
     reports[0].tests[0].status = "failed";
     events.push("checks");
     return reports;
@@ -101,6 +105,7 @@ test("[SCRUM-15] a repair may not overwrite application code", async () => {
   const pass = ports.checks;
   ports.checks = async (head) => {
     const reports = await pass(head);
+    reports[0].exitCode = 1;
     reports[0].tests[0].status = "failed";
     return reports;
   };
@@ -276,6 +281,93 @@ test("[SCRUM-15] repair one failed proposal and publish only the rechecked SHA",
   assert.equal(result.state, "review");
   assert.equal(result.head, "2".repeat(40));
   assert.deepEqual(events, ["checks", "repair", "checks", "PR", "comment"]);
+});
+
+test("[SCRUM-21] repair only the failed generated file and preserve passing proposals", async () => {
+  const original = pair();
+  const integration = { ...original.gaps[0], suite: "integration" } as const;
+  const passing = {
+    path: testFile(example.key, "integration", integration.criterion),
+    source: original.changes.files[0].source,
+  };
+  original.gaps.push(integration);
+  original.analysis.rows.push(integration);
+  original.changes.files.push(passing);
+
+  const { ports, events } = setup();
+  const run = ports.checks;
+  let count = 0;
+  ports.checks = async head => {
+    const reports = await run(head);
+    reports[1].tests = [{ title, status: "passed", file: passing.path }];
+    if (++count === 1) {
+      reports[0] = parseReport(head, "unit", 1, {
+        success: false, numFailedTests: 1, numFailedTestSuites: 1,
+        testResults: [{ name: "/checks/project/" + original.changes.files[0].path,
+          assertionResults: [{ title, status: "failed" }] }],
+      });
+    }
+    return reports;
+  };
+  const candidate = ports.candidate;
+  ports.candidate = async changes => {
+    assert.deepEqual(changes.files[1], passing);
+    return candidate(changes);
+  };
+  ports.repair = async ({ gaps, previous, failedSuites }) => {
+    events.push("repair");
+    assert.deepEqual(gaps, [gap]);
+    assert.deepEqual(previous.files, [original.changes.files[0]]);
+    assert.deepEqual(failedSuites, ["unit"]);
+    return { files: previous.files.map(file => ({ ...file, source: file.source + "\n// repaired" })) };
+  };
+  assert.equal((await review(original, ports, true)).state, "review");
+  assert.deepEqual(events, ["repair", "PR", "comment"]);
+});
+
+test("[SCRUM-21] an existing failure or a suite-level error blocks repair", async () => {
+  for (const other of ["existing", "same-title", "suite-error", "missing-file"]) {
+    const { ports, events } = setup();
+    const run = ports.checks;
+    ports.checks = async head => {
+      const reports = await run(head);
+      const path = answers.automation.files[0].path;
+      const failure = { title, status: "failed" };
+      reports[0] = parseReport(head, "unit", 1, {
+        success: false,
+        numFailedTests: other === "existing" || other === "same-title" ? 2 : 1,
+        numFailedTestSuites: other === "missing-file" ? 1 : 2,
+        testResults: [
+          { name: other === "missing-file" ? undefined : "/checks/project/" + path, assertionResults: [failure] },
+          { name: "/checks/project/tests/unit/existing.test.ts", assertionResults:
+            other === "suite-error" || other === "missing-file" ? [] :
+              [{ ...failure, title: other === "same-title" ? title : "existing" }] },
+        ],
+      });
+      return reports;
+    };
+    ports.repair = async () => { assert.fail("Unexpected repair for " + other); };
+    const result = await review(pair(), ports, true);
+    assert.equal(result.state, "blocked");
+    assert.deepEqual(events, ["comment"]);
+  }
+});
+
+test("[SCRUM-21] Playwright distinguishes failed tests from incomplete execution", () => {
+  const browser = {
+    errors: [],
+    stats: { expected: 0, unexpected: 1, skipped: 0, flaky: 0 },
+    suites: [{ specs: [{ title, file: "SCRUM-21-ac1.spec.ts", tests: [
+      { status: "unexpected", results: [{ status: "failed" }] },
+    ] }] }],
+  };
+  assert.deepEqual(parseReport(revision, "e2e", 1, browser).tests, [
+    { title, status: "failed", file: "e2e/SCRUM-21-ac1.spec.ts" },
+  ]);
+  browser.suites[0].specs[0].tests[0].results[0].status = "timedOut";
+  const incomplete = parseReport(revision, "e2e", 1, browser).tests;
+  assert.equal(incomplete[0].file, undefined);
+  assert.ok(incomplete.some(test => test.title === "Browser suite" && test.status === "failed"));
 });
 
 test("[SCRUM-15] stale main, failed checks and incomplete evidence cannot open a PR", async () => {

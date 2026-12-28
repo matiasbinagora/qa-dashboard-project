@@ -3,9 +3,15 @@ import { randomUUID } from "node:crypto";
 import { request, type Request } from "./contracts";
 
 // Trusted caller owns the job. Workers get no Git checkout, Docker socket or publishing credentials.
-export async function runModel(input: Request) {
+type ModelConfig = { model?: string; apiKey?: string; useCodex?: boolean };
+
+export async function runModel(input: Request, config: ModelConfig = {
+  model: process.env.OPENAI_MODEL,
+  apiKey: process.env.OPENAI_API_KEY,
+  useCodex: process.env.USE_CODEX === "1",
+}) {
   const job = request.parse(input);
-  if (!process.env.OPENAI_MODEL || !process.env.OPENAI_API_KEY)
+  if (!config.model || !config.apiKey)
     throw Error("Missing OpenAI configuration");
   const name = "daymark-model-" + randomUUID();
   try {
@@ -28,10 +34,16 @@ export async function runModel(input: Request) {
         "OPENAI_MODEL",
         "-e",
         "OPENAI_API_KEY",
-        ...(job.role === "automation" ? ["-e", "USE_CODEX"] : []),
+        ...(job.role === "automation" && config.useCodex ? ["-e", "USE_CODEX"] : []),
         "daymark-agent:phase4",
       ],
-      { input: JSON.stringify(job), encoding: "utf8", timeout: 150_000 },
+      {
+        input: JSON.stringify(job),
+        encoding: "utf8",
+        timeout: 150_000,
+        env: { ...process.env, OPENAI_MODEL: config.model, OPENAI_API_KEY: config.apiKey,
+          USE_CODEX: config.useCodex ? "1" : undefined },
+      },
     );
     return JSON.parse(output) as {
       result: unknown;
@@ -47,6 +59,6 @@ export async function runModel(input: Request) {
   }
 }
 
-export async function dockerAgent(input: Request) {
-  return (await runModel(input)).result;
+export async function dockerAgent(input: Request, config?: ModelConfig) {
+  return (await runModel(input, config)).result;
 }

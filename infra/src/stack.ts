@@ -331,6 +331,10 @@ export class Pilot extends Stack {
           new iam.PolicyStatement({
             actions: ["ssm:GetParameter"], resources: [githubAppArn, testAuthorArn],
           }),
+          new iam.PolicyStatement({
+            actions: ["secretsmanager:GetSecretValue"],
+            resources: [openai.secretArn + "-??????"],
+          }),
         ] }),
       },
     });

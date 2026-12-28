@@ -10,6 +10,7 @@ const vitest = z.object({
   numFailedTests: z.number(),
   testResults: z.array(
     z.object({
+      name: z.string().optional(),
       assertionResults: z.array(z.object({ title: z.string(), status: z.string() })),
     }),
   ),
@@ -18,6 +19,7 @@ const browserSuite = z.object({
   specs: z.array(
     z.object({
       title: z.string(),
+      file: z.string().optional(),
       tests: z.array(
         z.object({
           status: z.string(),
@@ -47,6 +49,9 @@ function collectBrowserTests(s: z.infer<typeof browserSuite>): Report["tests"] {
       spec.tests.map((t) => ({
         title: spec.title,
         status: t.status === "expected" && t.results.length === 1 ? t.results[0].status : "failed",
+        ...(t.status === "unexpected" && t.results.length === 1 && t.results[0].status === "failed" && spec.file
+          ? { file: "e2e/" + spec.file }
+          : {}),
       })),
     ),
     ...(s.suites ?? []).flatMap(collectBrowserTests),
@@ -62,10 +67,12 @@ export function parseReport(
   if (level === "e2e") {
     const r = browser.parse(json);
     const tests = r.suites.flatMap(collectBrowserTests);
+    const failures = tests.filter(test => test.status === "failed" && test.file).length;
     if (
       r.errors.length ||
-      r.stats.expected !== tests.length ||
-      r.stats.unexpected ||
+      r.stats.expected !== tests.filter(test => test.status === "passed").length ||
+      r.stats.unexpected !== failures ||
+      r.stats.expected + failures !== tests.length ||
       r.stats.skipped ||
       r.stats.flaky
     ) {
@@ -74,9 +81,19 @@ export function parseReport(
     return { revision, suite: level, exitCode, tests };
   }
   const r = vitest.parse(json);
-  const tests = r.testResults.flatMap((s) => s.assertionResults);
-  if (!r.success || r.numFailedTestSuites || r.numFailedTests)
-    tests.push({ title: "Suite", status: "failed" });
+  const tests: Report["tests"] = r.testResults.flatMap(({ name, assertionResults }) =>
+    assertionResults.map(test => test.status === "failed" && name
+      ? { ...test, file: name.replace(/^\/checks\/project\//, "") }
+      : test),
+  );
+  const failed = tests.filter(test => test.status === "failed");
+  const failedFiles = new Set(failed.map(test => test.file));
+  if (
+    failed.some(test => !test.file) ||
+    r.numFailedTests !== failed.length ||
+    r.numFailedTestSuites !== failedFiles.size ||
+    r.success !== (failed.length === 0)
+  ) tests.push({ title: "Suite", status: "failed" });
   return { revision, suite: level, exitCode, tests };
 }
 
