@@ -1,0 +1,276 @@
+const $ = id => document.getElementById(id);
+const labels = { product: "Refinement", qa: "QA Discovery", automation: "Test Author" };
+const outcomes = ["completed", "blocked", "failed"];
+const states = { admitted: "Admitted", completed: "Completed", blocked: "Blocked", failed: "Failed", unknown: "Unknown" };
+const time = new Intl.DateTimeFormat("en", { dateStyle: "short", timeStyle: "medium" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
+const display = value => Number.isFinite(value) ? number.format(value) : "—";
+const seconds = value => Number.isFinite(value) ? `${display(value)} s` : "—";
+const issueKey = value => typeof value === "string" && /^SCRUM-[1-9]\d*$/.test(value);
+let config, snapshot, waitingTab, confirmLimit;
+let pending = false;
+let refreshQueued = false;
+let lastAppState;
+let lastChangeState;
+
+function element(tag, text, className) {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (className) item.className = className;
+  return item;
+}
+
+function status(value, modifier) {
+  $("source").className = `source ${modifier}`;
+  $("source").textContent = value;
+}
+
+function notice(messages) {
+  $("alerts").hidden = !messages.length;
+  $("alerts").textContent = messages.join("\n");
+}
+
+async function api(endpoint, options) {
+  const response = await fetch(endpoint, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? "Request failed.");
+  return result;
+}
+
+function links(data) {
+  const story = issueKey(data?.issue) ? data.issue : undefined;
+  const storyBase = config.jira + "/browse/";
+  $("jira").href = story ? storyBase + story : config.jira + "/jira/software/projects/SCRUM/boards";
+  if (story) $("issue").href = storyBase + story;
+  else $("issue").removeAttribute("href");
+  $("issue").textContent = story ?? "—";
+  $("revision").textContent = /^[a-f\d]{7,40}$/.test(data?.revision ?? "") ? `Revision ${data.revision.slice(0, 7)}` : "";
+  $("actions").href = config.github + "/actions" + (story ? `?query=${encodeURIComponent(story)}` : "");
+  $("prs").href = config.github + "/pulls" + (story ? `?q=${encodeURIComponent("is:pr " + story)}` : "");
+  const dashboard = data?.dashboard || `DaymarkPilot-${config.region}-Operations`;
+  $("cloudwatch").href = `https://${config.region}.console.aws.amazon.com/cloudwatch/home?region=${config.region}#dashboards:name=${encodeURIComponent(dashboard)}`;
+}
+
+function tableMessage(body, columns, message) {
+  const cell = element("td", message, "empty");
+  cell.colSpan = columns;
+  const row = element("tr");
+  row.append(cell);
+  body.replaceChildren(row);
+}
+
+function renderActivity(activity) {
+  const chart = $("chart");
+  if (!activity) {
+    chart.replaceChildren(element("p", "Agent activity is unavailable.", "empty"));
+    renderEvents(null);
+    return;
+  }
+  const groups = Object.keys(labels).map(role => {
+    const totals = activity.totals.filter(row => row.role === role && outcomes.includes(row.state));
+    const count = totals.reduce((total, row) => total + row.jobs, 0);
+    const timed = totals.filter(row => Number.isFinite(row.duration));
+    const timedJobs = timed.reduce((total, row) => total + row.jobs, 0);
+    const duration = timedJobs ? timed.reduce((total, row) => total + row.duration * row.jobs, 0) / timedJobs : null;
+    return { role, totals, count, duration };
+  });
+  const max = Math.max(...groups.map(group => group.count), 1);
+  chart.replaceChildren(...groups.map(group => {
+    const row = element("div", undefined, "chart-row");
+    const rail = element("div", undefined, "rail");
+    const details = outcomes.map(state => {
+      const count = group.totals.find(item => item.state === state)?.jobs ?? 0;
+      if (count) {
+        const segment = element("span", undefined, `segment ${state}`);
+        segment.style.width = `${count * 100 / max}%`;
+        rail.append(segment);
+      }
+      return `${states[state]}: ${count}`;
+    });
+    rail.setAttribute("role", "img");
+    if (group.duration !== null) details.push(`Average duration: ${seconds(group.duration)}`);
+    rail.setAttribute("aria-label", `${labels[group.role]} — ${details.join(", ")}`);
+    rail.title = details.join(" · ");
+    row.append(element("span", labels[group.role]), rail, element("span", display(group.count), "count"));
+    return row;
+  }));
+  if (!groups.some(group => group.count)) chart.append(element("p", "No terminal events in this range.", "empty"));
+  renderEvents(activity);
+}
+
+function renderEvents(activity) {
+  const selected = $("agent-filter").value;
+  const events = activity?.events.filter(event => selected === "all" || event.role === selected);
+  const body = $("event-rows");
+  if (!events?.length) return tableMessage(body, 5, events ? "No matching job events in this range." : "Job events are unavailable.");
+  body.replaceChildren(...events.map(event => {
+    const row = element("tr");
+    const issue = element("td", "—");
+    if (issueKey(event.issue)) {
+      const link = element("a", event.issue);
+      link.href = config.jira + "/browse/" + event.issue;
+      link.target = "_blank";
+      link.rel = "noopener";
+      issue.replaceChildren(link);
+    }
+    const state = element("td");
+    const label = Object.hasOwn(states, event.state) ? event.state : "unknown";
+    state.append(element("span", states[label], `state ${label}`));
+    const observed = new Date(event.time);
+    const duration = element("td", seconds(event.duration));
+    if (event.jobId) duration.title = "Job ID: " + event.jobId;
+    row.append(element("td", Number.isNaN(observed.valueOf()) ? "—" : time.format(observed)), issue,
+      element("td", labels[event.role] ?? "—"), state, duration);
+    return row;
+  }));
+}
+
+function render(data) {
+  snapshot = data;
+  links(data);
+  const totals = data?.activity?.totals;
+  const count = (...selected) => totals?.filter(row => selected.includes(row.state)).reduce((sum, row) => sum + row.jobs, 0);
+  $("admitted").textContent = display(count("admitted"));
+  $("completed").textContent = display(count("completed"));
+  $("attention").textContent = display(count("blocked", "failed"));
+  const work = data?.queues?.[0];
+  $("queue-count").textContent = display(work ? work.waiting + work.inFlight : null);
+  $("queue-hint").textContent = work ? `${work.waiting} waiting · ${work.inFlight} in flight` : "Waiting + in flight now";
+  const queueTable = $("queues");
+  if (data?.queues) {
+    const names = ["Work", "Stream failures", "Dispatch failures"];
+    queueTable.replaceChildren(...data.queues.map((queue, index) => {
+      const row = element("tr");
+      row.append(element("td", names[index]), element("td", display(queue.waiting)), element("td", display(queue.inFlight)));
+      return row;
+    }));
+  } else tableMessage(queueTable, 3, "Current queue counts are unavailable.");
+  const oldest = data?.infrastructure?.oldest;
+  $("oldest").textContent = `Oldest work item (range peak): ${seconds(oldest)}`;
+  const errors = data?.infrastructure?.errors;
+  $("lambda-errors").replaceChildren(...(errors ? errors.map(error => element("li", `${error.name}: ${display(error.count)}`))
+    : [element("li", "Infrastructure metrics are unavailable.")]));
+  const capacity = data?.capacity;
+  $("capacity").textContent = capacity ? `${capacity.available} available · ${capacity.used} used of ${capacity.limit}` : "Capacity is unavailable.";
+  $("limit-form").hidden = !config.operator || !capacity;
+  if (capacity) $("limit").min = String(capacity.limit + 1);
+  renderActivity(data?.activity);
+}
+
+async function refresh() {
+  if (pending) { refreshQueued = true; return; }
+  const hours = $("window").value;
+  pending = true;
+  $("refresh").disabled = true;
+  try {
+    const data = await api(`/api/pilot?hours=${hours}`);
+    if (hours !== $("window").value) return;
+    render(data);
+    const partial = data.errors.length > 0;
+    status(data.source === "sample" ? "Sample data" : partial ? "Partial AWS data" : "Live AWS", data.source === "sample" ? "sample" : partial ? "stale" : "live");
+    $("freshness").textContent = `Updated ${time.format(new Date(data.observedAt))} · ${data.source === "sample" ? "Illustrative metrics" : data.stackStatus}`;
+    notice(data.errors);
+  } catch (error) {
+    if (hours !== $("window").value) return;
+    if (!snapshot || snapshot.hours !== Number(hours)) render(null);
+    status(snapshot ? "Stale data" : "AWS unavailable", "stale");
+    $("freshness").textContent = snapshot ? `Last successful refresh: ${time.format(new Date(snapshot.observedAt))}` : "Live data is unavailable.";
+    notice([error.message]);
+  } finally {
+    pending = false;
+    $("refresh").disabled = false;
+    if (refreshQueued) { refreshQueued = false; void refresh(); }
+  }
+}
+
+async function pollRuntime() {
+  try {
+    const { daymark, change } = await api("/api/runtime");
+    const wasStarting = lastAppState === "starting";
+    if (daymark.state !== lastAppState) {
+      $("launch").replaceChildren(document.createTextNode(
+        daymark.state === "ready" ? "Open Daymark " : daymark.state === "starting" ? "Starting Daymark…" : "Start Daymark ",
+      ), element("span", "↗"));
+      $("launch").disabled = daymark.state === "starting";
+      lastAppState = daymark.state;
+    }
+    $("app-status").textContent = daymark.message;
+    if (daymark.state === "ready" && waitingTab && !waitingTab.closed) {
+      waitingTab.location.replace(daymark.url);
+      waitingTab = undefined;
+    } else if ((daymark.state === "failed" || (daymark.state === "idle" && wasStarting)) && waitingTab) {
+      waitingTab.close();
+      waitingTab = undefined;
+    }
+    $("limit-status").textContent = change.message ?? "";
+    $("limit-form").querySelector("button").disabled = change.state === "working";
+    if (change.state === "done" && lastChangeState !== "done") void refresh();
+    lastChangeState = change.state;
+    if (document.visibilityState === "visible" || change.state === "working" || daymark.state === "starting")
+      return window.setTimeout(pollRuntime, daymark.state === "starting" || change.state === "working" ? 1000 : 3500);
+  } catch {
+    $("app-status").textContent = "Local dashboard connection lost.";
+  }
+  window.setTimeout(pollRuntime, 5000);
+}
+
+$("launch").addEventListener("click", async () => {
+  if (lastAppState === "ready") {
+    window.open("http://127.0.0.1:3100", "_blank", "noopener");
+    return;
+  }
+  waitingTab = window.open("about:blank", "_blank");
+  if (waitingTab) {
+    waitingTab.opener = null;
+    waitingTab.document.title = "Starting Daymark";
+    waitingTab.document.body.textContent = "Starting Daymark…";
+  }
+  try {
+    const result = await api("/api/daymark/start", { method: "POST" });
+    $("app-status").textContent = result.message;
+    $("launch").disabled = result.state === "starting";
+  } catch (error) {
+    waitingTab?.close();
+    waitingTab = undefined;
+    $("app-status").textContent = error.message;
+  }
+});
+
+$("limit-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const expected = snapshot?.capacity?.limit;
+  const limit = $("limit").valueAsNumber;
+  if (!Number.isSafeInteger(expected) || !Number.isSafeInteger(limit) || limit <= expected) return;
+  confirmLimit = { expected, limit };
+  $("confirm-copy").textContent = `Raise DaymarkPilot’s cumulative limit from ${expected} to ${limit}? This runs a CloudFormation stack update.`;
+  $("confirm").returnValue = "";
+  $("confirm").showModal();
+});
+$("confirm").addEventListener("close", async event => {
+  if (event.target.returnValue !== "apply" || !confirmLimit) return;
+  try {
+    const result = await api("/api/launch-limit", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(confirmLimit),
+    });
+    $("limit-status").textContent = result.message;
+    $("limit-form").querySelector("button").disabled = true;
+  } catch (error) {
+    $("limit-status").textContent = error.message;
+  } finally {
+    confirmLimit = undefined;
+  }
+});
+
+$("refresh").addEventListener("click", refresh);
+$("window").addEventListener("change", refresh);
+$("agent-filter").addEventListener("change", () => renderEvents(snapshot?.activity));
+try {
+  config = await api("/api/config");
+  links(null);
+  void refresh();
+  void pollRuntime();
+  window.setInterval(() => { if (document.visibilityState === "visible" && !pending) void refresh(); }, 30_000);
+} catch (error) {
+  status("Unavailable", "stale");
+  notice([error.message]);
+}

@@ -1,71 +1,158 @@
-# QA Dashboard · Product and QA pilot
+# Daymark QA Dashboard
 
-This pilot will trace a Jira Story from product refinement to the tests that verify its acceptance criteria. Three OpenAI Agents SDK roles handle product analysis, coverage analysis, and test automation.
+Daymark is a Next.js task board backed by PostgreSQL. The QA pilot follows a Jira Story from refinement through coverage review to a Playwright test proposal in GitHub. The local dashboard is the presenter view for the pilot.
 
-## Daymark · The test application
-
-**Daymark** is a shared task list built with Next.js, TypeScript, and PostgreSQL. It gives the pilot a working application to test before connecting Jira and the agents. You can run it locally without signing in or configuring external services.
-
-<p align="center">
-  <img src="docs/screenshots/daymark-desktop.png" width="77%" alt="Daymark on desktop with four open tasks, two completed tasks, category labels, and a progress bar">
-  <img src="docs/screenshots/daymark-mobile.png" width="20%" alt="Daymark on mobile with search and status filters above the same six tasks">
-</p>
-
-*Desktop and mobile views of the six sample tasks, captured with Playwright in Chromium.*
-
-Create a task with a title and category, then use the pencil icon to edit it. Select the circle beside a task to complete or reopen it. The counts and progress bar update as you work, and PostgreSQL keeps your changes across reloads.
-
-**Try a test scenario.** With the sample data loaded, select **Open** and search for `dashboard`. Complete **Review the new dashboard designs**. It should disappear from the open list. Switch to **Completed** to find it again and reopen it.
-
-**Phase 5 passed local validation.** The [Docker Compose pilot](agents/PILOT.md) exercises signed deliveries, retries and isolated checks. The [live run](agents/PILOT.md#live-results) produced [merged PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) for SCRUM-14.
-
-**Phase 6 passed the live AWS pilot.** The [SCRUM-22 GitHub Actions run](https://github.com/matiasbinagora/qa-dashboard-project/actions/runs/52373539379) published [PR #27](https://github.com/matiasbinagora/qa-dashboard-project/pull/27) as the QA GitHub App and linked it in the [Test Author Jira comment](https://binagora-matias.atlassian.net/browse/SCRUM-22?focusedCommentId=10076). The [AWS operations guide](infra/README.md#operations-dashboard) explains how to follow jobs, launch capacity and evidence across systems.
-
-The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
-
-The [four founding Stories](FOUNDATION.md) are in Done. The [Jira webhook filter](#webhook-configuration) is saved and the local receiver classifies signed test events. The dedicated receiver verified two signed Jira updates during a temporary delivery test. See the [local run instructions](#run-daymark) and [implementation plan](PLAN.md). The [original demo](old/README.md) remains archived.
+| Start here | What you get |
+| --- | --- |
+| [Run the demo dashboard](#run-the-local-demo-dashboard) | Sample agent activity and a button that launches a disposable Daymark instance |
+| [Run Daymark directly](#run-daymark) | The task board with a persistent local PostgreSQL database |
+| [Connect to the AWS pilot](#connect-to-the-aws-pilot) | Live Story, agent events, queue health, launch capacity, and evidence links |
+| [Read the AWS architecture](#aws-architecture) | How Jira events become agent jobs and a GitHub pull request |
 
 ## Local setup
 
-Install Git, [nvm](https://github.com/nvm-sh/nvm), and [direnv](https://direnv.net/). Enable the [direnv hook](https://direnv.net/docs/hook.html) for your shell. For zsh, add `eval "$(direnv hook zsh)"` to `~/.zshrc` once and restart the shell.
+Install Git and [nvm](https://github.com/nvm-sh/nvm). For Daymark, install and start Docker with Compose v2. The dashboard's sample view opens without Docker. Docker is required when you click **Start Daymark**.
 
 ```bash
 git clone https://github.com/matiasbinagora/qa-dashboard-project.git
 cd qa-dashboard-project
 nvm install
 nvm use
-cat .envrc
-direnv allow .
-direnv exec . node --version
-git remote -v
+npm ci
 ```
 
-When you enter the directory, direnv selects Node 22 from `.nvmrc` and loads `.env` if present. It restores your previous environment when you leave. The local app requires no Jira or model credentials. Keep secrets in your local `.env` and review changes to `.envrc` before authorizing them.
+The `.nvmrc` selects Node 22. The local app and dashboard sample mode need no Jira, GitHub, AWS, or OpenAI credentials. If you use [direnv](https://direnv.net/), review [`.envrc`](.envrc) before running `direnv allow .`. Keep any integration credentials in your private environment.
 
-Check your GitHub identity with `gh api user --jq .login` and the destination with `gh repo view --json nameWithOwner`. The canonical repository is [matiasbinagora/qa-dashboard-project](https://github.com/matiasbinagora/qa-dashboard-project).
+## Run the local demo dashboard
+
+```bash
+npm run ops:dashboard -- --sample
+```
+
+1. Open [the dashboard](http://127.0.0.1:4174). The **Sample data** label distinguishes illustrative metrics from live AWS data.
+2. Try the time range and agent filters. The dashboard shows admissions, terminal outcomes, durations, queue depth, and shortcuts to Jira, GitHub Actions, pull requests, and CloudWatch.
+3. Click **Start Daymark** with Docker running. The dashboard seeds an isolated PostgreSQL container, builds the app, and opens [Daymark](http://127.0.0.1:3100) in a separate tab after the health check. If the browser blocks the tab, click **Open Daymark** once the app is ready.
+
+![Desktop demo dashboard in sample mode with agent outcomes, queue health, and recent job events](docs/screenshots/dashboard-desktop.png)
+
+*Sample dashboard captured in Chromium with Playwright. [View the mobile layout](docs/screenshots/dashboard-mobile.png).*
+
+Press Ctrl+C to stop the dashboard and the Daymark process it started. The rehearsal database keeps its state while the container runs. To end the rehearsal and discard its temporary database, run:
+
+```bash
+docker compose --project-name daymark-presenter --file ops/dashboard/compose.yaml stop db
+```
+
+Set `DAYMARK_DASHBOARD_PORT` if port 4174 is occupied. See the [dashboard guide](ops/dashboard/README.md) for the data sources, presenter access, and operator runbook.
 
 ## Run Daymark
 
-Start Docker with Compose v2. From the project root, run the following commands on first use.
+For a standalone task board with changes retained across restarts, start Docker and run:
 
 ```bash
-nvm use
-npm ci
 npm run db:up
 npm run db:reset
 npm run dev
 ```
 
-Open [Daymark](http://127.0.0.1:3000). The app uses one shared list with no sign-in. Keep it on localhost and use synthetic data only. The PostgreSQL credentials in Compose are for this local demo.
+Open [Daymark](http://127.0.0.1:3000). The board is a shared local list with no sign-in. Use synthetic data and keep it on localhost.
 
-**Reset replaces all demo tasks** with six examples, four open and two completed. Skip `npm run db:reset` on subsequent starts to preserve your work. To stop the app press Ctrl+C, then run `docker compose stop`. The demo database uses a named volume on port 55432.
+**Run `npm run db:reset` only when you want to replace the demo tasks.** It seeds four open and two completed examples in the persistent demo database. Skip it on subsequent starts to keep your work.
+
+<p>
+  <img src="docs/screenshots/daymark-desktop.png" width="72%" alt="Daymark desktop task board showing six tasks and a progress bar">
+  <img src="docs/screenshots/daymark-mobile.png" width="23%" alt="Daymark mobile layout with the same seeded task list">
+</p>
+
+*Desktop and mobile Daymark views captured in Chromium with Playwright.*
+
+**Try a scenario.** Select **Open**, search for `dashboard`, and complete **Review the new dashboard designs**. The task disappears from the search results, and the Open filter and search text stay in place. Switch to **Completed** to find and reopen it. Press Ctrl+C to stop the web app, then run `docker compose stop db` to stop its database.
+
+## Connect to the AWS pilot
+
+Live mode needs [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and a signed-in AWS profile with access to **DaymarkPilot** in `us-east-1`. Ask the pilot operator for read access to the stack, CloudWatch logs and metrics, the launch meter, and SQS queue attributes. The Jira and GitHub links open in your own browser session.
+
+```bash
+aws sts get-caller-identity --region us-east-1
+npm run ops:dashboard
+```
+
+Open [the dashboard](http://127.0.0.1:4174). It shows the pilot issue, pinned revision, recent agent outcomes, and queue status. The **Operator details** panel contains launch capacity and Lambda errors. A live connection failure leaves a visible status and preserves the last successful reading for the selected time range when available.
+
+**Change the launch limit.** An authorized operator can restart the dashboard with `npm run ops:dashboard -- --operator` and open **Operator details**. Enter a new cumulative limit and confirm it. The dashboard checks the deployed template ceiling, requires an idle pilot, and validates the CloudFormation change set before applying it. See the [operator permissions and procedure](ops/dashboard/README.md#increase-launch-capacity-as-an-operator).
+
+### Jira pilot
+
+The board flow is **To Do → In Progress → QA AUTOMATION → Done**. Keep the handoffs visible in Jira.
+
+1. Create an eligible Story in **To Do** with `agent-pilot`. When label-based refinement is enabled, Refinement can expand the description and post questions or link its report.
+2. Confirm the acceptance criteria. Have the operator pin the Story key and the hash of a reviewed source snapshot, then move the Story through **In Progress** into **QA AUTOMATION**. The human transition starts QA Discovery for the selected Story.
+3. Follow the QA comment and report. If QA finds an actionable test gap, Test Author proposes tests and the configured GitHub workflow opens a PR for human review. Proposal mode publishes the candidate for review. The separate verification mode runs the checks.
+4. Review the PR and intended test evidence, then move the Story to **Done** in Jira.
+
+[SCRUM-22](https://binagora-matias.atlassian.net/browse/SCRUM-22?focusedCommentId=10076), its [Actions run](https://github.com/matiasbinagora/qa-dashboard-project/actions/runs/52373539379), and [merged PR #27](https://github.com/matiasbinagora/qa-dashboard-project/pull/27) show a complete historical evidence trail. The later [ready-for-review change](https://github.com/matiasbinagora/qa-dashboard-project/pull/28) controls how new test PRs open.
+
+### Webhook configuration
+
+The **QA Dashboard Agent Workflow** webhook subscribes to **Issue created** and **Issue updated** events. An administrator configures the approved target from the stack's `Webhook` output or an authorized local test endpoint.
+
+```jql
+project = SCRUM AND issuetype = Story AND labels = "agent-pilot" AND labels NOT IN ("foundation")
+```
+
+The receiver validates the Jira signature with `JIRA_WEBHOOK_SECRET` and deduplicates deliveries. Enable delivery only for an approved pilot run. For a local fixture run and signed webhook checks, see the [Docker Compose pilot guide](agents/PILOT.md). For credentials, deployment, snapshot pinning, and cleanup, see the [AWS runbook](infra/README.md).
+
+## AWS architecture
+
+```mermaid
+flowchart TB
+    Jira["Jira Story<br/>Creation and transitions"]
+    Comments["Jira activity<br/>Bot updates and evidence links"]
+    Actions["GitHub Actions<br/>Review and publish the proposal"]
+    PR["Test pull request<br/>Human review"]
+    Presenter["Local presenter dashboard"]
+
+    subgraph AWS["AWS · DaymarkPilot"]
+        direction TB
+        Intake["API Gateway + intake Lambda<br/>Verify signed webhook"]
+        Journal["DynamoDB + Streams<br/>Job journal and launch meter"]
+        Queue["SQS FIFO + dispatch Lambda"]
+        Agents["ECS Fargate<br/>Refinement · QA Discovery · Test Author"]
+        Evidence["Private S3<br/>Source snapshots and reports"]
+        Results["EventBridge + results Lambda<br/>Verify results and reconcile jobs"]
+        Feedback["Jira feedback and review dispatch Lambdas"]
+        Observe["CloudWatch metrics and logs<br/>SQS dead-letter queues"]
+
+        Intake --> Journal --> Queue --> Agents --> Results
+        Agents <-->|read inputs and write reports| Evidence
+        Results -->|record job outcome| Journal
+        Results -->|via DynamoDB Streams| Feedback
+        Queue -. queue health .-> Observe
+        Results -. outcomes and capacity .-> Observe
+    end
+
+    Jira -->|signed webhook| Intake
+    Feedback -->|refinement and QA comments| Comments
+    Feedback -->|test proposal ready| Actions
+    Actions -. read evidence using OIDC .-> Evidence
+    Actions -->|QA GitHub App| PR
+    Actions -->|post PR and run links| Comments
+    Presenter -.-> Observe
+
+    classDef core fill:#fff4e2,stroke:#f59e2b,color:#434343
+    classDef external fill:#f3f3f3,stroke:#999,color:#434343
+    class Intake,Journal,Queue,Agents,Evidence,Results,Feedback,Observe core
+    class Jira,Comments,Actions,PR,Presenter external
+    style AWS fill:#fcfaf7,stroke:#cccccc,color:#434343
+```
+
+The local Daymark app is the system under test. QA Discovery reads a pinned source snapshot, and GitHub Actions publishes the test proposal. Use the [AWS runbook](infra/README.md) for the detailed event flow, permissions, recovery, and cost estimates.
 
 ## Verify a clean install
 
-After installing dependencies, run these commands in order. Integration and browser tests share a disposable PostgreSQL service on port 55433. Each case resets that service, so run the suites sequentially. Playwright starts a separate production server on port 3217.
+With Node 22 and Docker running, execute the checks in order. Integration and browser tests share a disposable PostgreSQL database on port 55433. Playwright starts a separate app server on port 3217.
 
 ```bash
-nvm use
 npx playwright install chromium
 npm run db:test
 npm run lint
@@ -76,32 +163,20 @@ npm run build
 npm run test:e2e
 ```
 
-To preview the production build with demo data, start the demo database and run `npm start` with port 3000 free.
+For a fresh CDK assembly, run `npm --prefix infra ci` then `npm --prefix infra run check`. The [SDK agent demo](agents/README.md) uses simulated model and service responses and can run the real checks in Docker. The [foundation Stories](FOUNDATION.md) and [implementation plan](PLAN.md) document the project's history and requirements.
 
-## Jira pilot
+### Refresh the README screenshots
 
-The SCRUM board uses **To Do → In Progress → QA AUTOMATION → Done**. The four historical Stories went directly to Done after verification to avoid simulating development events.
-
-To audit the import, set `JIRA_URL`, `JIRA_PROJECT_KEY=SCRUM`, `JIRA_REFINEMENT_BOT_EMAIL`, and `JIRA_REFINEMENT_BOT_API_TOKEN` in your private `.env`. Use the dedicated bot account. Never commit credentials.
+Run the sample dashboard in one terminal as described above. In another terminal, start a production build with the seeded **test** database:
 
 ```bash
-nvm use
-node --env-file=.env scripts/import-foundation.mjs
+npm run db:test
+npm run db:reset -- test
+npm run build
+DAYMARK_TEST=1 npm start -- --port 3217
 ```
 
-The default run is read-only. The original import used `--apply` after confirming that the previous tunnel was offline. The script searches by source label and summary marker before creating a Story. It stops if a recorded Jira key is missing or conflicts with the search result. Run only one importer at a time. It never comments on or transitions existing Stories.
-
-### Webhook configuration
-
-The saved **QA Dashboard Agent Workflow** configuration selects **Issue created** and **Issue updated** with the following JQL.
-
-```jql
-project = SCRUM AND issuetype = Story AND labels = "agent-pilot" AND labels NOT IN ("foundation")
-```
-
-Keep the webhook disabled outside a [controlled delivery test](agents/PILOT.md#check-direct-jira-delivery). The dedicated listener validates real Jira signatures using `JIRA_WEBHOOK_SECRET`. Never expose the fixture receiver on port 3218. See [post-merge verification](agents/PILOT.md#verify-a-merge-and-close-the-story) for closure checks.
-
-The default receiver only classifies signed events. In pilot mode it returns HTTP 202 after persisting an eligible job. Duplicates and ignored events return HTTP 200. A `foundation` label overrides `agent-pilot`. Run `npm test` to verify the filter and `npm run pilot:verify` with the pilot stack running to exercise the queue.
+From a third terminal, install Chromium with `npx playwright install chromium` if needed, then run `node scripts/capture-readme.mjs`. The script verifies that the dashboard is in sample mode and Daymark has six seeded tasks before writing desktop and mobile PNGs to `docs/screenshots/`. If you started the sample dashboard on a different port, pass the same `DAYMARK_DASHBOARD_PORT` to the capture command.
 
 ## Historical archive
 
