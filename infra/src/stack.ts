@@ -76,7 +76,7 @@ export class Pilot extends Stack {
       type: "Number",
       default: 9,
       minValue: 1,
-      maxValue: 50,
+      maxValue: 150,
     });
     const webhook = secrets.Secret.fromSecretNameV2(this, "Signature", "daymark/jira-webhook");
     const openai = secrets.Secret.fromSecretNameV2(this, "OpenAI", "daymark/openai");
