@@ -60,6 +60,10 @@ Open [Daymark](http://127.0.0.1:3000). The app uses one shared list with no sign
 
 **Reset replaces all demo tasks** with six examples, four open and two completed. Skip `npm run db:reset` on subsequent starts to preserve your work. To stop the app press Ctrl+C, then run `docker compose stop`. The demo database uses a named volume on port 55432.
 
+## Run the local demo dashboard
+
+With Node 22 and dependencies installed, run `npm run ops:dashboard` and open [the dashboard](http://127.0.0.1:4174). It shows the pilot Story, agent outcomes, queue health and evidence links. **Start Daymark** opens a separate local demo instance. Use `npm run ops:dashboard -- --sample` for rehearsal without AWS. See the [dashboard guide](ops/dashboard/README.md) for access, operator controls and the local runbook.
+
 ## Verify a clean install
 
 After installing dependencies, run these commands in order. Integration and browser tests share a disposable PostgreSQL service on port 55433. Each case resets that service, so run the suites sequentially. Playwright starts a separate production server on port 3217.
