@@ -71,6 +71,26 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   template.hasParameter("GitHubOidcProviderArn", { Default: "" });
   template.resourceCountIs("AWS::Lambda::Function", 6);
   template.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "index.results",
+    Environment: { Variables: { MAX_LAUNCHES: { Ref: "LaunchLimit" } } },
+  });
+  const dashboards = Object.values(template.findResources("AWS::CloudWatch::Dashboard"));
+  assert.equal(dashboards.length, 1);
+  const dashboard = JSON.stringify(dashboards[0].Properties.DashboardBody);
+  const logGroups = template.findResources("AWS::Logs::LogGroup");
+  for (const prefix of ["dispatchLogs", "resultsLogs"]) {
+    const groupId = Object.keys(logGroups).find(id => id.startsWith(prefix));
+    assert.ok(groupId);
+    assert.ok(dashboard.includes(groupId));
+  }
+  for (const field of [
+    "daymark.pilot.capacity", "launchesAvailable", "daymark.job.state", "jobId", "avg(durationSeconds)",
+    "ApproximateNumberOfMessagesVisible", "ApproximateNumberOfMessagesNotVisible",
+    "ApproximateAgeOfOldestMessage", "StreamFailures", "DispatchFailures", "AWS/Lambda",
+  ]) assert.ok(dashboard.includes(field), field);
+  template.hasOutput("OperationsDashboard", { Value: dashboards[0].Properties.DashboardName });
+
+  template.hasResourceProperties("AWS::Lambda::Function", {
     Handler: "jira-publisher.publish",
     ReservedConcurrentExecutions: 1,
     Environment: { Variables: {

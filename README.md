@@ -19,7 +19,7 @@ Create a task with a title and category, then use the pencil icon to edit it. Se
 
 **Phase 5 passed local validation.** The [Docker Compose pilot](agents/PILOT.md) exercises signed deliveries, retries and isolated checks. The [live run](agents/PILOT.md#live-results) produced [merged PR #2](https://github.com/matiasbinagora/qa-dashboard-project/pull/2) for SCRUM-14.
 
-**Phase 6A is ready for local review.** The [AWS CDK guide](infra/README.md) covers CloudFormation synthesis, offline Docker tests, the private Daymark demo, estimated costs and deployment prerequisites. The AWS workflow produces private reports. Deployment and remote Jira and GitHub writes are pending.
+**Phase 6 passed the live AWS pilot.** The [SCRUM-22 GitHub Actions run](https://github.com/matiasbinagora/qa-dashboard-project/actions/runs/52373539379) published [PR #27](https://github.com/matiasbinagora/qa-dashboard-project/pull/27) as the QA GitHub App and linked it in the [Test Author Jira comment](https://binagora-matias.atlassian.net/browse/SCRUM-22?focusedCommentId=10076). The [AWS operations guide](infra/README.md#operations-dashboard) explains how to follow jobs, launch capacity and evidence across systems.
 
 The [agent demo](agents/README.md) runs the SDK with simulated model, Jira and GitHub responses. It creates a temporary Git branch and runs real unit, integration and browser tests in Docker.
 

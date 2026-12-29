@@ -152,6 +152,9 @@ async function launch(id: string) {
         ],
       }),
     );
+    console.log(JSON.stringify({
+      event: "daymark.job.state", state: "admitted", role: job.role, issue: job.issue, jobId: id,
+    }));
     Object.assign(job, { started, taskDefinition: definition, state: "launching" });
   }
   // Never reissue an ambiguous launch indefinitely. Quarantine it with its lock intact.
@@ -210,6 +213,7 @@ async function launch(id: string) {
 }
 
 async function finish(job: Job, state: "completed" | "blocked" | "failed", reportHash?: string, next?: Work) {
+  const finished = now();
   await db.send(
     new TransactWriteCommand({
       TransactItems: [
@@ -225,7 +229,7 @@ async function finish(job: Job, state: "completed" | "blocked" | "failed", repor
             ExpressionAttributeValues: {
               ":before": job.state,
               ":after": state,
-              ":now": now(),
+              ":now": finished,
               ":ttl": expires(),
               ":hash": reportHash ?? null,
               ...(job.taskArn ? { ":arn": job.taskArn } : {}),
@@ -245,6 +249,10 @@ async function finish(job: Job, state: "completed" | "blocked" | "failed", repor
       ],
     }),
   );
+  console.log(JSON.stringify({
+    event: "daymark.job.state", state, role: job.role, issue: job.issue, jobId: job.id,
+    ...(job.started === undefined ? {} : { durationSeconds: Math.max(0, finished - job.started) }),
+  }));
 }
 
 export async function stopped(job: Job, task: Task) {
@@ -296,6 +304,17 @@ export async function results(event: { detail?: Task }) {
     if (job) await stopped(job, task);
     return;
   }
+  const launchLimit = Number(env.MAX_LAUNCHES);
+  // A failed monitoring read must not prevent job reconciliation.
+  const capacity = await read("meter").then(
+    item => {
+      const launchesUsed = item?.launches ?? 0;
+      return { launchesUsed, launchesAvailable: Math.max(0, launchLimit - launchesUsed) };
+    },
+    () => ({ meterStatus: "unavailable" }),
+  );
+  console.log(JSON.stringify({ event: "daymark.pilot.capacity", launchLimit, ...capacity }));
+
   // The small, launch-capped pilot can scan the journal. A missed STOPPED event
   // or a task finishing before its ARN is recorded is recovered here.
   let cursor: Record<string, string> | undefined;

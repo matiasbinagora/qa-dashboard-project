@@ -250,6 +250,7 @@ test("launch retries use the same ECS token and never consume another credit", a
     {},
     { Item: job },
   );
+  const log = t.mock.method(console, "log", () => {});
   const inputs = fake(t, s3, {}, {});
   const launches = fake(t, ecs, Error("timeout"), { tasks: [task] });
   await assert.rejects(dispatch(message), /timeout/);
@@ -269,16 +270,30 @@ test("launch retries use the same ECS token and never consume another credit", a
   );
   assert.equal(calls.filter((c) => c.name === "TransactWriteCommand").length, 1);
   assert.match(JSON.stringify(calls[3]), /taskArn/);
+  assert.equal(log.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]), {
+    event: "daymark.job.state", state: "admitted", role: "qa", issue, jobId: job.id,
+  });
 });
 
 test("mismatched tasks cannot release locks, nonzero exits fail without reading a report", async (t) => {
-  const calls = fake(t, db, {});
+  const calls = fake(t, db, Error("conflict"), {});
+  const log = t.mock.method(console, "log", () => {});
   fake(t, s3);
   await stopped(job, { ...task, taskArn: "other" });
   await stopped(job, { ...task, startedBy: "other" });
   await stopped(job, { ...task, lastStatus: "RUNNING" });
   assert.equal(calls.length, 0);
-  await stopped(job, { ...task, containers: [{ name: "agent", exitCode: 1 }] });
+  const failedTask = { ...task, containers: [{ name: "agent", exitCode: 1 }] };
+  await assert.rejects(stopped(job, failedTask), /conflict/);
+  assert.equal(log.mock.callCount(), 0);
+  await stopped(job, failedTask);
+  const event = JSON.parse(log.mock.calls[0].arguments[0]);
+  assert.deepEqual(event, {
+    event: "daymark.job.state", state: "failed", role: "qa", issue, jobId: job.id,
+    durationSeconds: event.durationSeconds,
+  });
+  assert.ok(Number.isInteger(event.durationSeconds) && event.durationSeconds >= 0);
   assert.match(JSON.stringify(calls[0]), /failed/);
   assert.match(JSON.stringify(calls[0]), /lock\/SCRUM-99/);
 });
@@ -307,12 +322,28 @@ test("a blocker, a stale revision or a different task never triggers automation"
   );
 });
 test("scheduled events with empty detail stop stale work and await terminal evidence", async (t) => {
-  const calls = fake(t, db, { Items: [job] });
+  const calls = fake(t, db, { Item: { launches: 10 } }, { Items: [job] });
+  const log = t.mock.method(console, "log", () => {});
   const tasks = fake(t, ecs, { tasks: [{ ...task, lastStatus: "RUNNING" }] }, {});
   await results({ detail: {} });
   assert.deepEqual(
     tasks.map((c) => c.name),
     ["DescribeTasksCommand", "StopTaskCommand"],
   );
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls.map((c) => c.name), ["GetCommand", "ScanCommand"]);
+  assert.deepEqual(calls[0].input.Key, { id: "meter" });
+  assert.equal(calls[0].input.ConsistentRead, true);
+  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]), {
+    event: "daymark.pilot.capacity", launchesUsed: 10, launchLimit: 9, launchesAvailable: 0,
+  });
+});
+
+test("a failed meter read leaves reconciliation active and reports capacity as unavailable", async (t) => {
+  const calls = fake(t, db, Error("missing access"), { Items: [] });
+  const log = t.mock.method(console, "log", () => {});
+  await results({});
+  assert.deepEqual(calls.map((c) => c.name), ["GetCommand", "ScanCommand"]);
+  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]), {
+    event: "daymark.pilot.capacity", launchLimit: 9, meterStatus: "unavailable",
+  });
 });

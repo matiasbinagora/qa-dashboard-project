@@ -1,6 +1,6 @@
 # Daymark on AWS
 
-Phase 6A produces a CloudFormation assembly for review. The stack starts with intake switched off. Synthesis requires neither a live Jira connection nor model credentials. Deployment and cloud verification belong to phase 6B.
+DaymarkPilot runs the Jira-to-GitHub pilot in AWS. A fresh stack defaults to intake switched off. Synthesis works offline from Jira and OpenAI.
 
 ## Reproduce the review
 
@@ -36,6 +36,29 @@ The dispatcher tags each Fargate task when it starts. Inputs and reports also ca
 Keep the shared CDKToolkit stack, repository and staging bucket separate. New CDK image tags start with `qa-dashboard-` and deployment object keys start with `qa-dashboard/`. These prefixes identify assets inside shared containers. For version-specific S3 object tags, use the exact keys in `DaymarkPilot.assets.json` and preserve any existing tags when adding `Project=qa-dashboard`. Check downstream references before deleting a shared asset.
 
 ## Event and evidence flow
+
+```mermaid
+flowchart LR
+    Jira --> API[API Gateway and intake Lambda]
+    API --> Journal[DynamoDB journal and launch meter]
+    Journal --> Forward[Stream forwarder]
+    Forward --> Queue[SQS work queue]
+    Queue --> Dispatch[Dispatch Lambda]
+    Dispatch --> Workers[ECS Fargate agents]
+    Workers --> S3[Private S3 evidence]
+    Workers --> Results[Results Lambda via EventBridge]
+    S3 --> Results
+    Results --> Journal
+    Journal --> Feedback[Jira feedback Lambda]
+    Feedback --> Jira
+    Journal --> Review[Automation dispatcher]
+    Review --> Actions[GitHub Actions]
+    Actions --> PR[GitHub PR]
+    Actions --> Jira
+    Dispatch -. job events .-> CloudWatch[CloudWatch operations dashboard]
+    Results -. job events and capacity .-> CloudWatch
+    Queue -. queue metrics .-> CloudWatch
+```
 
 1. API Gateway accepts `POST /api/jira/webhook`. The ingress function limits input to 96 KiB, verifies the HMAC over the raw body and requires the delivery identifier. The shared [classifier](../lib/pilot.ts) checks SCRUM, Story, `agent-pilot` and the `foundation` exclusion. Creation in To Do can run Product for the selected key or through the opt-in label mode. A transition to QA AUTOMATION by a user outside the bot list can run QA for the selected key.
 2. A DynamoDB transaction records the hashed delivery identifier, payload digest and normalized pending job before HTTP 202. The semantic job ID covers the issue and creation or transition ID. An existing delivery or job returns 200. Unrelated events return 204. [DynamoDB Streams](https://docs.aws.amazon.com/lambda/latest/dg/with-ddb.html) forwards pending inserts to SQS FIFO with the Story as group and the job ID as deduplication key. Stream failures and queue failures have separate dead-letter queues.
@@ -80,9 +103,9 @@ Before increasing `LaunchLimit`, check the pending journal entries, the work que
 
 - The VPC has two public subnets, no NAT gateway, no inbound rules on the task security group and outbound TCP 443. Each running task uses a public IPv4 address for outbound connectivity. This permits HTTPS to arbitrary destinations. Review egress controls before using sensitive repositories.
 - S3 blocks public access, requires TLS and uses server-side encryption. Tasks can read their own role's input prefix and write their own report prefix. Only QA and Automation can read snapshots. Model credentials are injected by the ECS execution roles. The dispatcher can pass only the six agent task and execution roles. It cannot launch the demo.
-- CloudWatch keeps logs for 14 days. Six alarms cover Lambda errors and DLQ depth. Notification routing is pending. SQS uses managed encryption. Work expires after four days and DLQ entries after 14 days. The DynamoDB journal uses AWS-managed encryption. Receipts and terminal jobs expire after 30 days. S3 objects expire after 30 days. Stack deletion retains the bucket and table with their expiry policies, including unresolved jobs and locks until manual recovery. It removes the stack log groups and queues. Account bootstrap assets and external secrets require separate cleanup.
+- CloudWatch keeps logs for 14 days. Eight alarms cover Lambda errors and DLQ depth. Notification routing is pending. SQS uses managed encryption. Work expires after four days and DLQ entries after 14 days. The DynamoDB journal uses AWS-managed encryption. Receipts and terminal jobs expire after 30 days. S3 objects expire after 30 days. Stack deletion retains the bucket and table with their expiry policies, including unresolved jobs and locks until manual recovery. It removes the dashboard, stack log groups and queues. Account bootstrap assets and external secrets require separate cleanup.
 - Pause Jira first, set `PilotIssue=OFF` and `RefinementByLabel=OFF`, then drain or disable queued work. The intake switch leaves admitted jobs intact. Verify task status and lock ownership before redriving dispatch failures. For stream failures inspect the failed record metadata and pending journal entries before requeuing the original job ID under its Story group. Keep the previous assembly, parameter values and images for rollback.
-- Remote writes are outside this stack. Before enabling automated Jira comments, GitHub PRs or closure, connect trusted adapters using dedicated bot identities and run proposed tests in an isolated executor without model credentials. Recheck the final Git revision and test evidence after merge. The local Docker-based phase 5 verifier cannot be mounted into Fargate.
+- Jira feedback and GitHub publication use dedicated bot identities and separate opt-in switches. Review the generated PR and its test evidence before merge, and move the Story to Done manually.
 
 ## Phase 6D — Review and publish a completed proposal
 
@@ -187,17 +210,39 @@ aws ssm start-session --target "ecs:${CLUSTER_NAME}_${TASK_ID}_${WEB_RUNTIME_ID}
   --parameters '{"host":["127.0.0.1"],"portNumber":["3000"],"localPortNumber":["3300"]}'
 ```
 
+## Operations dashboard
+
+In CloudFormation, open the pilot stack outputs and copy `OperationsDashboard`. Open that dashboard in CloudWatch with access to the pilot metrics and log groups. The default window is three hours. Use the incident time range for older jobs and check the timestamp on the latest capacity sample.
+
+| Panel | What to look for |
+| --- | --- |
+| Launch capacity | Limits, launches used and launches available from the journal meter, sampled by the existing five-minute reconciliation. An unavailable sample or a stale timestamp calls for checking the journal and results Lambda. |
+| Jobs by role and state | Admissions and terminal outcomes (`completed`, `blocked`, `failed`) for Product, QA and Automation. One job can appear in both admission and terminal counts. Average duration runs from admission to the terminal journal update and includes startup and reconciliation. |
+| Recent job events | Use the Story key and job ID to connect the timeline to worker diagnostics and the evidence bucket. |
+| Work queue and dead-letter queues | Waiting and in-flight work, oldest waiting message and visible stream or dispatch failures. Check message age and depth together when investigating delays. |
+| Lambda errors | Correlate infrastructure errors with the selected time range. Use the terminal job events and worker logs for errors inside agent containers. |
+
+The event widgets start collecting data with this deployment. The first capacity sample can take five minutes plus log ingestion. Existing SQS and Lambda metrics retain their prior history. The dashboard uses native service metrics and Logs Insights, with zero custom metrics.
+
+### Trace a pilot run
+
+1. Open the Jira Story and follow the QA comment's analyzed revision and report links. Find its job ID in **Recent job events** or in the journal. For a failed task, search the role's log group for that ID and `daymark.worker.failed`. For a blocked QA job, follow the report linked from Jira to read the blockers.
+2. For a completed Automation proposal, match the Automation journal record to its `qaJobId`. Find its report under `reports/automation/` in the private evidence bucket and the **Daymark SCRUM-N (proposal)** run in [GitHub Actions](https://github.com/matiasbinagora/qa-dashboard-project/actions). Proposal mode publishes for human review without running the proposed tests. The optional verify mode runs the checks.
+3. If publication succeeds, follow the PR link in the Test Author Jira comment. Verify that the PR targets `main`, was opened by `cli-qa-agent[bot]` and is ready for review. [SCRUM-22](https://binagora-matias.atlassian.net/browse/SCRUM-22?focusedCommentId=10076) and [run 52373539379](https://github.com/matiasbinagora/qa-dashboard-project/actions/runs/52373539379) show the evidence chain from before the ready-for-review change.
+4. If the flow stops, locate the last durable outcome before retrying. Check the queue and both dead-letter queues, then confirm the pinned revision, issue and launch capacity. For a fresh QA run on the approved issue, use a new human transition to QA AUTOMATION after resolving the cause. For a GitHub workflow failure, inspect the failing step and check for an existing PR before rerunning to avoid redundant work. Follow [recovery guidance](#boundaries-and-recovery) for queued jobs.
+
 ## Planning estimate
 
-Illustrative USD amounts for US East (N. Virginia), before free tiers and taxes. The deployed region is undecided. Recalculate before deployment.
+Illustrative USD amounts for US East (N. Virginia), before free tiers and taxes. DaymarkPilot runs in this region. Recalculate before changing capacity or adding always-on services.
 
 | Item | Assumption | Estimate |
 | --- | --- | ---: |
 | Three [Fargate](https://aws.amazon.com/fargate/pricing/) agent tasks and [IPv4](https://aws.amazon.com/vpc/pricing/) | 120 billed seconds each, 0.25 vCPU, 1 GB. CPU at $0.000011244/vCPU-second, memory at $0.000001235/GB-second and IPv4 at $0.005/hour | $0.00196/run |
 | OpenAI | [Recorded phase 5 workload](../agents/PILOT.md#live-results), including retries, 20,504 input and 1,022 output tokens. Actual snapshot size and output vary. | $0.01998/run |
 | Optional Daymark and PostgreSQL task | 900 billed seconds, 0.5 vCPU, 2 GB, one IPv4. Allow extra time for startup. | $0.00853/demo |
-| [Secrets Manager](https://aws.amazon.com/secrets-manager/pricing/) | Two secrets at $0.40 each | $0.80/month |
-| [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) | Six standard single-metric alarms at $0.10 each | $0.60/month |
+| [Secrets Manager](https://aws.amazon.com/secrets-manager/pricing/) | Four secrets at $0.40 each when both Jira feedback secrets are provisioned | $1.60/month |
+| [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) | Eight standard single-metric alarms at $0.10 each | $0.80/month |
+| [Operations dashboard](https://aws.amazon.com/cloudwatch/pricing/) | One custom dashboard with 11 native metrics. AWS lists an allowance of three custom dashboards with up to 50 metrics each. Logs Insights charges separately by data scanned. | Covered if allowance is available |
 | [ECR](https://aws.amazon.com/ecr/pricing/) and [S3](https://aws.amazon.com/s3/pricing/) | Illustrative 2 GB of images at $0.10/GB and 0.1 GB of S3 Standard at about $0.023/GB | $0.20/month |
 
-The example totals about **$0.022 per three-role run** or **$0.030 with a demo**, plus **$1.60/month** for the listed recurring items. No always-on application, database or NAT gateway is provisioned. Add API Gateway, Lambda, DynamoDB reads and storage, SQS, logs, reconciliation, secret and S3 requests, bootstrap storage, data transfer and any additional retries. Retained assets can incur charges after teardown. The launch limit controls admissions only. Set a separate account budget and provider spending controls before phase 6B.
+The example totals about **$0.022 per three-role run** or **$0.030 with a demo**, plus **$2.60/month** for alarms, secrets and illustrative storage at the listed rates. No always-on application, database or NAT gateway is provisioned. Add API Gateway, Lambda, DynamoDB reads and storage, SQS, logs, reconciliation, secret and S3 requests, bootstrap storage, data transfer and any additional retries. Retained assets can incur charges after teardown. The launch limit controls admissions only. Set a separate account budget and provider spending controls before phase 6B.
