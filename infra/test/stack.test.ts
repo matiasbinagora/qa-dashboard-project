@@ -65,7 +65,7 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     Handler: "index.ingress",
     Environment: { Variables: { REFINEMENT_BY_LABEL: { Ref: "RefinementByLabel" } } },
   });
-  template.hasParameter("LaunchLimit", { Default: 9, MaxValue: 30 });
+  template.hasParameter("LaunchLimit", { Default: 9, MinValue: 1, MaxValue: 50 });
   template.hasParameter("JiraFeedback", { Default: "OFF" });
   template.hasParameter("AutoPublish", { Default: "OFF" });
   template.hasParameter("GitHubOidcProviderArn", { Default: "" });

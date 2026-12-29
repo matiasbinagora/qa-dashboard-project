@@ -90,7 +90,7 @@ After deploying the reviewed worker, confirm the selected snapshot and launch cr
 | `BotIds` | Three distinct Jira account IDs separated by commas. |
 | `Revision` and `SnapshotHash` | Trusted 40-character Git SHA and SHA-256 digest of its reviewed source snapshot. Both are required for QA. |
 | `Model` | Defaults to `gpt-5.4-mini`. Confirm availability and spending authority before enabling. |
-| `LaunchLimit` | Nine admitted agent launches per journal by default, configurable from 1 to 30. Failed launches consume credit. The meter has no automatic reset. |
+| `LaunchLimit` | Nine admitted agent launches per journal by default, configurable from 1 to 50. Failed launches consume credit. The meter has no automatic reset. |
 | Secrets Manager | Provision `daymark/jira-webhook` and `daymark/openai` as separate raw secret strings in the selected account and region. Only secret names appear in CDK. |
 
 Prepare the QA input locally with `npm --prefix infra run snapshot -- "$(git rev-parse HEAD)"` from a trusted, reviewed commit. The command reads committed Daymark source and test files and prints the file path and digest. Inspect the contents for confidential data before authorizing transfer. During deployment place that exact file under `snapshots/<revision>.json` in the evidence bucket. Use the printed hash as `SnapshotHash`. The task rejects a changed snapshot. A future trusted GitHub adapter should select the SHA and publish this object automatically.
