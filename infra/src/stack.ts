@@ -116,13 +116,14 @@ export class Pilot extends Stack {
       return queue;
     };
     const failures = dead("StreamFailures", false);
+    const dispatchFailures = dead("DispatchFailures", true);
     const queue = new sqs.Queue(this, "Work", {
       fifo: true,
       encryption: sqs.QueueEncryption.SQS_MANAGED,
       enforceSSL: true,
       visibilityTimeout: Duration.seconds(180),
       retentionPeriod: Duration.days(4),
-      deadLetterQueue: { queue: dead("DispatchFailures", true), maxReceiveCount: 10 },
+      deadLetterQueue: { queue: dispatchFailures, maxReceiveCount: 10 },
     });
     const vpc = new ec2.Vpc(this, "Network", {
       maxAzs: 2,
@@ -392,7 +393,7 @@ export class Pilot extends Stack {
         conditions: { StringEquals: { "iam:PassedToService": "ecs-tasks.amazonaws.com" } },
       }),
     );
-    const results = fn("results", common, 2);
+    const results = fn("results", { ...common, MAX_LAUNCHES: max.valueAsString }, 2);
     table.grant(
       results,
       "dynamodb:GetItem",
@@ -423,7 +424,58 @@ export class Pilot extends Stack {
       schedule: events.Schedule.rate(Duration.minutes(5)),
       targets: [target],
     });
+    const dashboardName = `${this.stackName}-${this.region}-Operations`;
+    const dashboard = new cw.Dashboard(this, "Operations", { dashboardName, start: "-PT3H" });
+    const resultsLog = results.logGroup.logGroupName;
+    const jobLogs = [dispatcher.logGroup.logGroupName, resultsLog];
+    const logTable = (title: string, logGroupNames: string[], queryLines: string[], width = 12) =>
+      new cw.LogQueryWidget({
+        title, logGroupNames, queryLines, width, height: 6,
+        view: cw.LogQueryVisualizationType.TABLE,
+      });
+    const jobEvents = 'filter event = "daymark.job.state"';
+    const depth = { statistic: "Maximum", period: Duration.minutes(1) };
+    dashboard.addWidgets(
+      logTable("Launch capacity (updated every 5 minutes)", [resultsLog], [
+        'filter event = "daymark.pilot.capacity"',
+        "fields @timestamp, launchesUsed, launchLimit, launchesAvailable, meterStatus",
+        "sort @timestamp desc",
+        "limit 1",
+      ]),
+      logTable("Jobs by role and state", jobLogs, [
+        jobEvents,
+        "stats count(*) as jobs, avg(durationSeconds) as avgSeconds by role, state",
+        "sort role asc",
+      ]),
+    );
+    dashboard.addWidgets(logTable("Recent job events", jobLogs, [
+      jobEvents,
+      "fields @timestamp, issue, role, state, durationSeconds, jobId",
+      "sort @timestamp desc",
+      "limit 25",
+    ], 24));
+    dashboard.addWidgets(
+      new cw.GraphWidget({ title: "Work queue depth", width: 8, left: [
+        queue.metricApproximateNumberOfMessagesVisible({ ...depth, label: "Waiting" }),
+        queue.metricApproximateNumberOfMessagesNotVisible({ ...depth, label: "In flight" }),
+      ] }),
+      new cw.GraphWidget({ title: "Oldest waiting job (seconds)", width: 8, left: [
+        queue.metricApproximateAgeOfOldestMessage(depth),
+      ] }),
+      new cw.GraphWidget({ title: "Dead-letter queue depth", width: 8, left: [
+        failures.metricApproximateNumberOfMessagesVisible({ ...depth, label: "Stream failures" }),
+        dispatchFailures.metricApproximateNumberOfMessagesVisible({ ...depth, label: "Dispatch failures" }),
+      ] }),
+    );
+    dashboard.addWidgets(new cw.GraphWidget({
+      title: "Lambda errors", width: 24,
+      left: [ingress, forward, dispatcher, results, publisher, automationDispatcher].map(
+        fn => fn.metricErrors({ statistic: "Sum", period: Duration.minutes(1) }),
+      ),
+    }));
+
     for (const [name, value] of Object.entries({
+      OperationsDashboard: dashboardName,
       Webhook: http.apiEndpoint + path,
       EvidenceBucket: bucket.bucketName,
       JournalTable: table.tableName,
