@@ -104,47 +104,9 @@ The receiver validates the Jira signature with `JIRA_WEBHOOK_SECRET` and dedupli
 
 ## AWS architecture
 
-```mermaid
-flowchart TB
-    Jira["Jira Story<br/>Creation and transitions"]
-    Comments["Jira activity<br/>Bot updates and evidence links"]
-    Actions["GitHub Actions<br/>Review and publish the proposal"]
-    PR["Test pull request<br/>Human review"]
-    Presenter["Local presenter dashboard"]
+[![DaymarkPilot AWS architecture showing the signed Jira webhook, AWS agent jobs, private S3 evidence, CloudWatch monitoring, and GitHub pull request publication](docs/architecture/daymark-aws.svg)](docs/architecture/daymark-aws.svg)
 
-    subgraph AWS["AWS · DaymarkPilot"]
-        direction TB
-        Intake["API Gateway + intake Lambda<br/>Verify signed webhook"]
-        Journal["DynamoDB + Streams<br/>Job journal and launch meter"]
-        Queue["SQS FIFO + dispatch Lambda"]
-        Agents["ECS Fargate<br/>Refinement · QA Discovery · Test Author"]
-        Evidence["Private S3<br/>Source snapshots and reports"]
-        Results["EventBridge + results Lambda<br/>Verify results and reconcile jobs"]
-        Feedback["Jira feedback and review dispatch Lambdas"]
-        Observe["CloudWatch metrics and logs<br/>SQS dead-letter queues"]
-
-        Intake --> Journal --> Queue --> Agents --> Results
-        Agents <-->|read inputs and write reports| Evidence
-        Results -->|record job outcome| Journal
-        Results -->|via DynamoDB Streams| Feedback
-        Queue -. queue health .-> Observe
-        Results -. outcomes and capacity .-> Observe
-    end
-
-    Jira -->|signed webhook| Intake
-    Feedback -->|refinement and QA comments| Comments
-    Feedback -->|test proposal ready| Actions
-    Actions -. read evidence using OIDC .-> Evidence
-    Actions -->|QA GitHub App| PR
-    Actions -->|post PR and run links| Comments
-    Presenter -.-> Observe
-
-    classDef core fill:#fff4e2,stroke:#f59e2b,color:#434343
-    classDef external fill:#f3f3f3,stroke:#999,color:#434343
-    class Intake,Journal,Queue,Agents,Evidence,Results,Feedback,Observe core
-    class Jira,Comments,Actions,PR,Presenter external
-    style AWS fill:#fcfaf7,stroke:#cccccc,color:#434343
-```
+*Select the diagram to open the full-size view. Service icons from the [AWS Architecture Center](https://aws.amazon.com/architecture/icons/).*
 
 The local Daymark app is the system under test. QA Discovery reads a pinned source snapshot, and GitHub Actions publishes the test proposal. Use the [AWS runbook](infra/README.md) for the detailed event flow, permissions, recovery, and cost estimates.
 
