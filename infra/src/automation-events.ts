@@ -16,10 +16,10 @@ const automationRecord = z.object({
 
 export interface AutomationEventPorts {
   read(id: string): Promise<unknown>;
-  dispatch(issue: string, qaJobId: string): Promise<void>;
+  publish(record: unknown): Promise<void>;
 }
 
-export async function dispatchAutomationEvents(
+export async function publishAutomationEvents(
   event: DynamoDBStreamEvent,
   config: NodeJS.ProcessEnv,
   ports: AutomationEventPorts,
@@ -37,9 +37,10 @@ export async function dispatchAutomationEvents(
     if (!pilotAllows(candidate.issue, "qa", config) || candidate.revision !== config.REVISION ||
       candidate.snapshotHash !== config.SNAPSHOT_HASH ||
       candidate.id !== digest(candidate.qaJobId + "/automation")) continue;
-    const current = automationRecord.safeParse(await ports.read(candidate.id));
+    const job = await ports.read(candidate.id);
+    const current = automationRecord.safeParse(job);
     if (!current.success || Object.entries(candidate).some(([name, value]) =>
       current.data[name as keyof typeof candidate] !== value)) continue;
-    await ports.dispatch(candidate.issue, candidate.qaJobId);
+    await ports.publish(job);
   }
 }

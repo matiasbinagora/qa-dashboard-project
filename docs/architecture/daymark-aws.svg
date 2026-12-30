@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
   width="1440" height="732" viewBox="0 0 1440 732" role="img" aria-labelledby="title description">
   <title id="title">DaymarkPilot architecture on AWS</title>
-  <desc id="description">Jira sends signed events to API Gateway and Lambda. DynamoDB Streams and SQS dispatch jobs to ECS Fargate. EventBridge invokes the results Lambda, which validates reports and records outcomes in DynamoDB. Lambda publishers post Jira feedback and dispatch GitHub Actions. GitHub opens a test pull request for human review. The local dashboard reads operational data.</desc>
+  <desc id="description">Jira sends signed events to API Gateway and Lambda. DynamoDB Streams and SQS dispatch jobs to ECS Fargate. EventBridge invokes the results Lambda, which records outcomes in DynamoDB. Lambda publishers post Jira feedback and open test pull requests directly through the GitHub App. The local dashboard reads operational data.</desc>
   <!-- Service artwork: AWS Architecture Icons, July 2026, https://aws.amazon.com/architecture/icons/ -->
   <defs>
     <marker id="arrow" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="7" markerHeight="7" orient="auto">
@@ -120,13 +120,13 @@
     <image x="950" y="449" width="32" height="32" xlink:href="data:image/png;base64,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"/>
     <text class="card-title" x="992" y="470">Publishers</text>
     <text class="detail" x="951" y="505">Lambda sends Jira feedback</text>
-    <text class="detail" x="951" y="526">and dispatches review</text>
+    <text class="detail" x="951" y="526">and publishes test proposals</text>
   </g>
-  <g aria-label="GitHub Actions">
+  <g aria-label="GitHub App">
     <rect class="card external" x="1200" y="435" width="210" height="114" rx="10"/>
-    <text class="card-title" x="1216" y="470">GitHub Actions</text>
-    <text class="detail" x="1216" y="497">Reads evidence via OIDC</text>
-    <text class="detail" x="1216" y="518">Publishes with the QA App</text>
+    <text class="card-title" x="1216" y="470">GitHub App</text>
+    <text class="detail" x="1216" y="497">Receives the proposal</text>
+    <text class="detail" x="1216" y="518">Opens the test PR</text>
   </g>
   <g aria-label="Test pull request">
     <rect class="card external" x="1200" y="583" width="210" height="76" rx="10"/>
@@ -137,5 +137,5 @@
   <text class="line-label" x="78" y="703">Workflow</text>
   <path class="data" d="M 185 698 H 218"/>
   <text class="line-label" x="230" y="703">Read or write data</text>
-  <text class="line-label" x="455" y="703">Jira receives agent feedback and links to the workflow run and pull request.</text>
+  <text class="line-label" x="455" y="703">Jira receives agent feedback and links to the pull request and evidence.</text>
 </svg>

@@ -51,10 +51,9 @@ flowchart LR
     Results --> Journal
     Journal --> Feedback[Jira feedback Lambda]
     Feedback --> Jira
-    Journal --> Review[Automation dispatcher]
-    Review --> Actions[GitHub Actions]
-    Actions --> PR[GitHub PR]
-    Actions --> Jira
+    Journal --> Review[Test proposal publisher]
+    Review --> PR[GitHub PR]
+    Review --> Jira
     Dispatch -. job events .-> CloudWatch[CloudWatch operations dashboard]
     Results -. job events and capacity .-> CloudWatch
     Queue -. queue metrics .-> CloudWatch
@@ -186,24 +185,21 @@ Use the shared stream failure queue to inspect publication failures. Check wheth
 
 Human replies still use the explicit comment-ID command. Connecting signed comment events will need to correlate a reply with the active refinement, verify the human author, deduplicate deliveries and limit model invocations.
 
-### Publish Automation proposals from GitHub Actions
+### Publish test proposals directly
 
-When a current Automation job completes, a dedicated DynamoDB Streams consumer re-reads the journal record, verifies its parent QA job ID and dispatches the `Daymark automation review` workflow on `main`. It sends only the Story key and parent QA job ID. By default, GitHub Actions validates the reports, current Story, snapshot and proposed test files, then `cli-qa-agent[bot]` opens a PR ready for review without executing the candidate. The PR and Jira comment label it as pending manual validation. The default workflow skips Docker and model repair. The Jira Test Author Bot posts links to the PR, workflow run and evidence after the PR exists. A QA Discovery coverage comment can appear earlier because it is a separate workflow.
+When Test Author completes a job, the DynamoDB Streams publisher reads the stored proposal and opens a ready-for-review PR as `cli-qa-agent[bot]`. It publishes the generated test files on a dedicated branch off the revision analyzed by QA. The PR lists the Story, acceptance criteria, proposed scenarios, files and commands for manual validation. The automatic publisher checks report identity and test file destinations for safe delivery. It does not assess the proposed assertions, execute tests, run a repair, or dispatch GitHub Actions. After creating the PR it posts the link and evidence in Jira when `JiraFeedback=ON`.
 
-For optional full verification, select `verify` when manually dispatching the workflow for an eligible QA job. It runs all three suites in disposable Docker containers and allows one repair when every failing test matches an authorized generated file and test title. The repair worker receives only those tests as modification targets. Existing test failures, incomplete reports, and a failed second pass block the PR. The worker reads the existing OpenAI credential only when needed and runs in the model container. The isolated test runner receives no model credentials. Deploy the updated CDK role before enabling a live trial of repair. A repair consumes model tokens and no Fargate launch credit.
+1. Deploy with `AutoPublish=OFF` while setting up credentials. Provision Standard-tier `SecureString` parameters in `us-east-1` with the default `aws/ssm` key. Store the GitHub App's numeric `appId` as a string and its PEM `privateKey` in `/daymark/github-qa-app`. Store the Jira bot's `email` and `token` in `/daymark/jira-test-author`. Use a secure input mechanism and apply the stack's project, account and stage tags.
+2. Install `cli-qa-agent` on this repository with Contents and Pull requests write access. The publisher uses a repository-scoped token restricted to these permissions. The Jira Test Author must be the third account in `BotIds`.
+3. Enable `AutoPublish=ON` and `JiraFeedback=ON`, then perform a fresh human transition into QA AUTOMATION with a reviewed snapshot selected and enough launch credits. Check the GitHub PR and confirm that the Test Author comment followed it. The reviewer should inspect the test changes and run the relevant suites before merging.
 
-The review workflow logs when it reads the GitHub `main` ref to verify snapshot freshness. A transient transport failure on that read can trigger up to two retries. Each check still requires the current ref to match the approved snapshot. If the read fails after the retries, the workflow stops before publication.
+The publisher uses a deterministic branch per QA job. After a partial failure, stream retries can resume from the bot's commit or reuse the existing PR and Jira comment marker. Failed deliveries appear in the stream failure queue. A completed proposal from before deployment does not automatically publish from the new Lambda. Keep `AutoPublish` off during teardown, and clean up the publisher's external parameters separately.
 
-Deploy with `AutoPublish=OFF`. Configure the following before enabling it.
+#### Optional GitHub Actions verification
 
-1. In the GitHub repository, create the `daymark-publish` environment and set its deployment branch policy to the selected branch `main` before provisioning the AWS role.
-2. Supply the ARN of the AWS account's GitHub Actions OIDC provider as `GitHubOidcProviderArn`. Use issuer `https://token.actions.githubusercontent.com` and audience `sts.amazonaws.com`. Copy the stack output `AutomationReviewRoleArn` into the GitHub environment variable `DAYMARK_REVIEW_ROLE_ARN`. The AWS role trusts only the `daymark-publish` environment of this repository through GitHub's immutable OIDC subject, which includes the owner and repository IDs. The role has read access to the pilot stack metadata, journal, QA and Automation reports, the two publishing credentials, and the existing `daymark/openai` secret.
-3. Provision two Systems Manager Parameter Store parameters in `us-east-1` as Standard-tier `SecureString` values using the default AWS-managed `aws/ssm` key. Store `appId` (the numeric ID as a string) and `privateKey` (the PEM as a JSON string) in `/daymark/github-qa-app`. Store `email` and `token` in `/daymark/jira-test-author`. Use a secure input mechanism and apply the same project, account and stage tags as the stack. The Test Author account must match the third `BotIds` entry. The GitHub App needs Actions, Contents and Pull requests write access on this repository. The dispatcher reads only the App parameter and requests an Actions-only installation token. The PR publisher reads both parameters and requests a separate Contents and Pull requests token. The parameters and the OIDC provider are managed outside the stack.
-4. Pin a current `main` snapshot for one approved Story with a known test gap and confirm at least two launch credits are available for QA and Automation. Enable `AutoPublish=ON` and perform a fresh human transition into QA AUTOMATION. Look for the workflow in the GitHub Actions tab and verify that the PR predates the Test Author Jira comment. Leave the PR for human review.
+The operator can still manually run `Daymark automation review` in `verify` mode before publication for a proposal that needs isolated test execution and optional repair. Coordinate manual and automatic publication so only one path publishes a given job. The separate workflow validates the evidence, current Jira story, and current GitHub `main` SHA. Its OIDC role is optional for direct publication.
 
-Choose `verify` before publishing if a successful repair should be included in the PR. An existing branch is reused only for the identical candidate, and a different proposal needs human review. Reviewers can also run the suites from the PR branch. GitHub serializes publish runs for the same QA job. If GitHub creates the PR and Jira publication fails, fix the Jira issue and rerun the same workflow while its snapshot still matches `main`. It reuses the bot's open PR for the identical commit and checks the existing Jira marker before posting. A verification run with failed checks blocks publication. Failed stream deliveries go to the existing stream failure queue.
-
-After the demo, switch `AutoPublish` to OFF and let active review runs finish before teardown. Delete the two external publishing parameters separately when removing the pilot. Retain the shared account OIDC provider.
+For this workflow, create the `daymark-publish` environment with a branch policy that selects `main`. Set `GitHubOidcProviderArn` to the account's provider for `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com`, and set the GitHub environment variable `DAYMARK_REVIEW_ROLE_ARN` from the stack's `AutomationReviewRoleArn` output. The role trusts the specific repository and environment. Retain any shared OIDC provider during cleanup.
 
 ### Viewing Daymark
 
@@ -234,7 +230,7 @@ The event widgets start collecting data with this deployment. The first capacity
 ### Trace a pilot run
 
 1. Open the Jira Story and follow the QA comment's analyzed revision and report links. Find its job ID in **Recent job events** or in the journal. For a failed task, search the role's log group for that ID and `daymark.worker.failed`. For a blocked QA job, follow the report linked from Jira to read the blockers.
-2. For a completed Automation proposal, match the Automation journal record to its `qaJobId`. Find its report under `reports/automation/` in the private evidence bucket and the **Daymark SCRUM-N (proposal)** run in [GitHub Actions](https://github.com/matiasbinagora/qa-dashboard-project/actions). Proposal mode publishes for human review without running the proposed tests. The optional verify mode runs the checks.
+2. For a completed Automation proposal, match the Automation journal record to its `qaJobId`. Find its report under `reports/automation/` in the private evidence bucket and look for the linked GitHub PR in the Test Author comment. Check the `automationReview` Lambda logs and stream failure queue if the link is missing.
 3. If publication succeeds, follow the PR link in the Test Author Jira comment. Verify that the PR targets `main`, was opened by `cli-qa-agent[bot]` and is ready for review. [SCRUM-22](https://binagora-matias.atlassian.net/browse/SCRUM-22?focusedCommentId=10076) and [run 52373539379](https://github.com/matiasbinagora/qa-dashboard-project/actions/runs/52373539379) show the evidence chain from before the ready-for-review change.
 4. If the flow stops, locate the last durable outcome before retrying. Check the queue and both dead-letter queues, then confirm the pinned revision, issue and launch capacity. For a fresh QA run on the approved issue, use a new human transition to QA AUTOMATION after resolving the cause. For a GitHub workflow failure, inspect the failing step and check for an existing PR before rerunning to avoid redundant work. Follow [recovery guidance](#boundaries-and-recovery) for queued jobs.
 

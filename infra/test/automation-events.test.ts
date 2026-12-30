@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DynamoDBStreamEvent } from "aws-lambda";
-import { dispatchAutomationEvents } from "../src/automation-events";
+import { publishAutomationEvents } from "../src/automation-events";
 import { digest } from "../src/protocol";
 
 const qaJobId = "a".repeat(64);
@@ -25,21 +25,21 @@ function event(image: Record<string, string>, eventName: "MODIFY" | "INSERT" = "
   } }] };
 }
 
-test("a current completed Automation report dispatches only the Story and linked QA job", async () => {
-  const calls: string[][] = [];
+test("a current completed Automation report publishes only the bound journal record", async () => {
+  const calls: unknown[] = [];
   const ports = {
     read: async id => { assert.equal(id, row.id); return row; },
-    dispatch: async (...args) => { calls.push(args); },
-  } satisfies Parameters<typeof dispatchAutomationEvents>[2];
-  await dispatchAutomationEvents(event(row), config, ports);
-  await dispatchAutomationEvents(event(row), { ...config, ISSUE: "OFF", QA_BY_LABEL: "ON" }, ports);
-  assert.deepEqual(calls, [[row.issue, qaJobId], [row.issue, qaJobId]]);
+    publish: async record => { calls.push(record); },
+  } satisfies Parameters<typeof publishAutomationEvents>[2];
+  await publishAutomationEvents(event(row), config, ports);
+  await publishAutomationEvents(event(row), { ...config, ISSUE: "OFF", QA_BY_LABEL: "ON" }, ports);
+  assert.deepEqual(calls, [row, row]);
 });
 
-test("disabled, stale, unrelated and mismatched Automation events cannot dispatch", async () => {
+test("disabled, stale, unrelated and mismatched Automation events cannot publish", async () => {
   const ports = {
     read: async () => assert.fail("unexpected journal read"),
-    dispatch: async () => assert.fail("unexpected dispatch"),
+    publish: async () => assert.fail("unexpected publication"),
   };
   for (const image of [
     { ...row, state: "blocked" },
@@ -49,17 +49,17 @@ test("disabled, stale, unrelated and mismatched Automation events cannot dispatc
     { ...row, snapshotHash: "f".repeat(64) },
     { ...row, qaJobId: "f".repeat(64) },
     { ...row, qaJobId: "" },
-  ]) await dispatchAutomationEvents(event(image), config, ports);
-  await dispatchAutomationEvents(event(row, "INSERT"), config, ports);
-  await dispatchAutomationEvents(event(row), { ...config, AUTO_PUBLISH: "OFF" }, ports);
-  await dispatchAutomationEvents(event(row), { ...config, ISSUE: "OFF", REFINEMENT_BY_LABEL: "ON" }, ports);
+  ]) await publishAutomationEvents(event(image), config, ports);
+  await publishAutomationEvents(event(row, "INSERT"), config, ports);
+  await publishAutomationEvents(event(row), { ...config, AUTO_PUBLISH: "OFF" }, ports);
+  await publishAutomationEvents(event(row), { ...config, ISSUE: "OFF", REFINEMENT_BY_LABEL: "ON" }, ports);
   const labeled = { ...config, ISSUE: "OFF", QA_BY_LABEL: "ON" };
-  await dispatchAutomationEvents(event({ ...row, issue: "OTHER-16" }), labeled, ports);
-  await dispatchAutomationEvents(event({ ...row, revision: "f".repeat(40) }), labeled, ports);
-  await dispatchAutomationEvents(event(row), labeled, {
+  await publishAutomationEvents(event({ ...row, issue: "OTHER-16" }), labeled, ports);
+  await publishAutomationEvents(event({ ...row, revision: "f".repeat(40) }), labeled, ports);
+  await publishAutomationEvents(event(row), labeled, {
     ...ports, read: async () => ({ ...row, issue: "SCRUM-99" }),
   });
-  await dispatchAutomationEvents(event(row), config, {
+  await publishAutomationEvents(event(row), config, {
     ...ports, read: async () => ({ ...row, reportHash: "f".repeat(64) }),
   });
 });
