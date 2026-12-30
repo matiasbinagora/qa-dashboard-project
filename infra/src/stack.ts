@@ -62,6 +62,7 @@ export class Pilot extends Stack {
       }).valueAsString;
     const issue = param("PilotIssue", "OFF|SCRUM-[1-9][0-9]*", "OFF");
     const refinementByLabel = param("RefinementByLabel", "OFF|ON", "OFF");
+    const qaByLabel = param("QaByLabel", "OFF|ON", "OFF");
     const jiraFeedback = param("JiraFeedback", "OFF|ON", "OFF");
     const autoPublish = param("AutoPublish", "OFF|ON", "OFF");
     const githubProvider = param("GitHubOidcProviderArn", "^$|arn:aws:iam::[0-9]{12}:oidc-provider/token.actions.githubusercontent.com");
@@ -221,6 +222,7 @@ export class Pilot extends Stack {
         TABLE: table.tableName,
         ISSUE: issue,
         REFINEMENT_BY_LABEL: refinementByLabel,
+        QA_BY_LABEL: qaByLabel,
         BOT_IDS: bots,
         REVISION: revision,
         SNAPSHOT_HASH: snapshotHash,
@@ -261,7 +263,8 @@ export class Pilot extends Stack {
     const qaBot = secrets.Secret.fromSecretNameV2(this, "JiraQaBot", "daymark/jira-qa");
     const publisher = fn("jiraFeedback", {
       TABLE: table.tableName, BUCKET: bucket.bucketName, ISSUE: issue, BOT_IDS: bots,
-      REFINEMENT_BY_LABEL: refinementByLabel, JIRA_FEEDBACK: jiraFeedback, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
+      REFINEMENT_BY_LABEL: refinementByLabel, QA_BY_LABEL: qaByLabel,
+      JIRA_FEEDBACK: jiraFeedback, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
       REFINEMENT_SECRET: refinementBot.secretArn, QA_SECRET: qaBot.secretArn,
     }, 1, "jira-publisher.publish", 120);
     refinementBot.grantRead(publisher);
@@ -296,6 +299,7 @@ export class Pilot extends Stack {
     const testAuthorArn = reviewParameterArn(reviewParameters.jiraTestAuthor);
     const automationDispatcher = fn("automationReview", {
       TABLE: table.tableName, ISSUE: issue, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
+      QA_BY_LABEL: qaByLabel,
       AUTO_PUBLISH: Token.asString(Fn.conditionIf(hasProvider.logicalId, autoPublish, "OFF")),
     }, 1, "automation-dispatcher.dispatch", 120);
     table.grant(automationDispatcher, "dynamodb:GetItem");

@@ -41,12 +41,14 @@ async function api(endpoint, options) {
 }
 
 function links(data) {
-  const story = issueKey(data?.issue) ? data.issue : undefined;
+  const byLabel = data?.qaByLabel === true;
+  const story = !byLabel && issueKey(data?.issue) ? data.issue : undefined;
   const storyBase = config.jira + "/browse/";
   $("jira").href = story ? storyBase + story : config.jira + "/jira/software/projects/SCRUM/boards";
   if (story) $("issue").href = storyBase + story;
   else $("issue").removeAttribute("href");
-  $("issue").textContent = story ?? "—";
+  $("scope-label").textContent = byLabel ? "QA scope" : "Pilot Story";
+  $("issue").textContent = byLabel ? "agent-pilot" : story ?? "—";
   $("revision").textContent = /^[a-f\d]{7,40}$/.test(data?.revision ?? "") ? `Revision ${data.revision.slice(0, 7)}` : "";
   $("actions").href = config.github + "/actions" + (story ? `?query=${encodeURIComponent(story)}` : "");
   $("prs").href = config.github + "/pulls" + (story ? `?q=${encodeURIComponent("is:pr " + story)}` : "");

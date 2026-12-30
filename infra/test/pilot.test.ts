@@ -185,6 +185,41 @@ test("signed label-mode creation is admitted and a repeat delivery reuses its ex
   assert.deepEqual(calls[3].input.Key, { id: digest(issue + "/created") });
 });
 
+test("signed QA handoffs for two labeled Stories use the same snapshot and distinct jobs", async (t) => {
+  fake(t, secrets, { SecretString: "test" }, { SecretString: "test" }, { SecretString: "test" });
+  const calls = fake(t, db, {}, {});
+  const previous = process.env.QA_BY_LABEL;
+  t.after(() => {
+    process.env.ISSUE = config.ISSUE;
+    if (previous === undefined) delete process.env.QA_BY_LABEL;
+    else process.env.QA_BY_LABEL = previous;
+  });
+  process.env.ISSUE = "OFF";
+  process.env.QA_BY_LABEL = "ON";
+
+  async function deliver(key: string, labels: string[]) {
+    const body = JSON.stringify({ ...data, issue: { key, fields: { ...fields, labels } } });
+    return ingress({ body, isBase64Encoded: false, headers: {
+      "x-hub-signature": "sha256=" + createHmac("sha256", "test").update(body).digest("hex"),
+      "x-atlassian-webhook-identifier": key,
+    } });
+  }
+
+  const keys = ["SCRUM-100", "SCRUM-101"];
+  for (const key of keys) assert.equal((await deliver(key, ["agent-pilot"])).statusCode, 202);
+  assert.equal((await deliver("SCRUM-102", ["agent-pilot", "foundation"])).statusCode, 204);
+  assert.equal(calls.length, keys.length);
+  for (const [index, key] of keys.entries()) {
+    const writes = calls[index].input.TransactItems as { Put: { Item: Job } }[];
+    const job = writes.find(({ Put }) => Put.Item.role === "qa")?.Put.Item;
+    assert.ok(job);
+    assert.equal(job.id, digest(key + "/transition-5"));
+    assert.equal(job.story.key, key);
+    assert.equal(job.revision, config.REVISION);
+    assert.equal(job.snapshotHash, config.SNAPSHOT_HASH);
+  }
+});
+
 test("signature covers the raw bytes and the receipt and job share one transaction", async (t) => {
   const raw = JSON.stringify(data);
   const headers = {

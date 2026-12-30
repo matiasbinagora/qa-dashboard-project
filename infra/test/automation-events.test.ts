@@ -27,11 +27,13 @@ function event(image: Record<string, string>, eventName: "MODIFY" | "INSERT" = "
 
 test("a current completed Automation report dispatches only the Story and linked QA job", async () => {
   const calls: string[][] = [];
-  await dispatchAutomationEvents(event(row), config, {
+  const ports = {
     read: async id => { assert.equal(id, row.id); return row; },
     dispatch: async (...args) => { calls.push(args); },
-  });
-  assert.deepEqual(calls, [[row.issue, qaJobId]]);
+  } satisfies Parameters<typeof dispatchAutomationEvents>[2];
+  await dispatchAutomationEvents(event(row), config, ports);
+  await dispatchAutomationEvents(event(row), { ...config, ISSUE: "OFF", QA_BY_LABEL: "ON" }, ports);
+  assert.deepEqual(calls, [[row.issue, qaJobId], [row.issue, qaJobId]]);
 });
 
 test("disabled, stale, unrelated and mismatched Automation events cannot dispatch", async () => {
@@ -50,6 +52,13 @@ test("disabled, stale, unrelated and mismatched Automation events cannot dispatc
   ]) await dispatchAutomationEvents(event(image), config, ports);
   await dispatchAutomationEvents(event(row, "INSERT"), config, ports);
   await dispatchAutomationEvents(event(row), { ...config, AUTO_PUBLISH: "OFF" }, ports);
+  await dispatchAutomationEvents(event(row), { ...config, ISSUE: "OFF", REFINEMENT_BY_LABEL: "ON" }, ports);
+  const labeled = { ...config, ISSUE: "OFF", QA_BY_LABEL: "ON" };
+  await dispatchAutomationEvents(event({ ...row, issue: "OTHER-16" }), labeled, ports);
+  await dispatchAutomationEvents(event({ ...row, revision: "f".repeat(40) }), labeled, ports);
+  await dispatchAutomationEvents(event(row), labeled, {
+    ...ports, read: async () => ({ ...row, issue: "SCRUM-99" }),
+  });
   await dispatchAutomationEvents(event(row), config, {
     ...ports, read: async () => ({ ...row, reportHash: "f".repeat(64) }),
   });

@@ -150,6 +150,7 @@ export async function readPilot(hours, demoSince = null) {
     .filter(([, result]) => result.status === "rejected").map(([name, result]) =>
       `${name}: ${result.reason instanceof OperatorError ? result.reason.message : "Data unavailable."}`);
   return { source: "live", observedAt: new Date(end).toISOString(), hours, demoSince, issue: stack.parameters.PilotIssue,
+    qaByLabel: stack.parameters.QaByLabel === "ON",
     revision: stack.parameters.Revision, stackStatus: stack.status, dashboard: stack.outputs.OperationsDashboard,
     activity: value(activity), queues: value(queues), capacity: value(usage), infrastructure: value(infrastructure), errors };
 }

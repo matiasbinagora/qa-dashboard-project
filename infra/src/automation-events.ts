@@ -1,7 +1,7 @@
 import type { DynamoDBStreamEvent } from "aws-lambda";
 import { z } from "zod";
 import { key, sha } from "../../agents/contracts";
-import { digest, hash } from "./protocol";
+import { digest, hash, pilotAllows } from "./protocol";
 
 const automationRecord = z.object({
   id: hash,
@@ -24,7 +24,7 @@ export async function dispatchAutomationEvents(
   config: NodeJS.ProcessEnv,
   ports: AutomationEventPorts,
 ) {
-  if (config.AUTO_PUBLISH !== "ON" || config.ISSUE === "OFF") return;
+  if (config.AUTO_PUBLISH !== "ON") return;
   for (const record of event.Records) {
     const image = record.dynamodb?.NewImage;
     if (record.eventName !== "MODIFY" || !image || image.role?.S !== "automation" ||
@@ -34,7 +34,7 @@ export async function dispatchAutomationEvents(
     ));
     if (!parsed.success) continue;
     const candidate = parsed.data;
-    if (candidate.issue !== config.ISSUE || candidate.revision !== config.REVISION ||
+    if (!pilotAllows(candidate.issue, "qa", config) || candidate.revision !== config.REVISION ||
       candidate.snapshotHash !== config.SNAPSHOT_HASH ||
       candidate.id !== digest(candidate.qaJobId + "/automation")) continue;
     const current = automationRecord.safeParse(await ports.read(candidate.id));

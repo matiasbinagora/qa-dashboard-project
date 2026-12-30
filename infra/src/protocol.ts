@@ -53,15 +53,17 @@ function plain(node: Adf | string | null, depth = 0): string {
   );
 }
 
-export type PilotScope = { ISSUE?: string; REFINEMENT_BY_LABEL?: string };
+export type PilotScope = { ISSUE?: string; REFINEMENT_BY_LABEL?: string; QA_BY_LABEL?: string };
 
 export function pilotEnabled(config: PilotScope) {
-  return config.REFINEMENT_BY_LABEL === "ON" || key.safeParse(config.ISSUE).success;
+  return key.safeParse(config.ISSUE).success ||
+    config.REFINEMENT_BY_LABEL === "ON" || config.QA_BY_LABEL === "ON";
 }
 
 // Call only for an eligible Jira event or a job bound to that event.
 export function pilotAllows(issue: string, role: "product" | "qa", config: PilotScope) {
-  return config.ISSUE === issue || (role === "product" && config.REFINEMENT_BY_LABEL === "ON");
+  const labelMode = role === "product" ? config.REFINEMENT_BY_LABEL : config.QA_BY_LABEL;
+  return key.safeParse(issue).success && (config.ISSUE === issue || labelMode === "ON");
 }
 
 export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undefined {
