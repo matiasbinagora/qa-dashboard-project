@@ -16,6 +16,7 @@ const storage = new S3Client({});
 const env = process.env;
 
 export async function publish(event: DynamoDBStreamEvent) {
+  let stage = "journal";
   try {
     await publishAutomationEvents(event, env, {
       async read(id) {
@@ -24,6 +25,7 @@ export async function publish(event: DynamoDBStreamEvent) {
         }))).Item;
       },
       async publish(record) {
+        stage = "report";
         const { job, changes } = await readAutomationReport(record, async path => {
           const response = await storage.send(new GetObjectCommand({ Bucket: env.BUCKET, Key: path }));
           if (!response.Body || !response.ContentLength || response.ContentLength > 512 * 1024)
@@ -34,12 +36,15 @@ export async function publish(event: DynamoDBStreamEvent) {
         const links = [
           revisionLink(job.revision), reportLink(bucket, "qa", job.qaJobId), reportLink(bucket, "automation", job.id),
         ];
+        stage = "github_auth";
         const credentials = githubAppCredentials.parse(await readReviewParameter(reviewParameters.githubApp));
         const token = await installationToken(credentials, { contents: "write", pull_requests: "write" });
+        stage = "github_publication";
         const url = await publishDirectProposal(job, changes, links,
           (path, body, allowMissing) => githubApi(token, path, body, allowMissing));
         if (!url || env.JIRA_FEEDBACK !== "ON") return;
 
+        stage = "jira_comment";
         const jiraCredentials = z.strictObject({ email: z.email(), token: z.string().min(1) })
           .parse(await readReviewParameter(reviewParameters.jiraTestAuthor));
         const accountId = z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)])
@@ -54,6 +59,6 @@ export async function publish(event: DynamoDBStreamEvent) {
     });
   } catch {
     // Stream retries can resume publication from the existing branch or PR.
-    throw Error("Direct test proposal publication failed. Check the report and bot access.");
+    throw Error("Direct test proposal publication failed at " + stage);
   }
 }

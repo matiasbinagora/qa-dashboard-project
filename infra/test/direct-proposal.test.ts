@@ -50,7 +50,7 @@ test("[SCRUM-26] opens a bot PR with the proposed scenarios, paths and manual ch
     if (path === "graphql") {
       assert.match(JSON.stringify(body), /createCommitOnBranch/);
       assert.deepEqual(body && "variables" in body && body.variables, { input: {
-        branch: { repositoryNameWithOwner: repo, refName: branch }, expectedHeadOid: revision,
+        branch: { repositoryNameWithOwner: repo, branchName: branch }, expectedHeadOid: revision,
         message: { headline: "[SCRUM-26] Propose test coverage", body: "Daymark proposal " + id },
         fileChanges: { additions: [{ path: files[0].path, contents: Buffer.from(files[0].source + "\n").toString("base64") }] },
       } });
