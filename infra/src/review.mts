@@ -59,7 +59,11 @@ function stackInputs(
     stack.Parameters.find((row: { ParameterKey: string }) => row.ParameterKey === name)?.ParameterValue;
   if (
     !["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(stack.StackStatus) ||
-    !pilotAllows(issue, role, { ISSUE: param("PilotIssue"), REFINEMENT_BY_LABEL: param("RefinementByLabel") }) ||
+    !pilotAllows(issue, role, {
+      ISSUE: param("PilotIssue"),
+      REFINEMENT_BY_LABEL: param("RefinementByLabel"),
+      QA_BY_LABEL: param("QaByLabel"),
+    }) ||
     (automated && param("AutoPublish") !== "ON") ||
     !stack.Tags.some((t: { Key: string; Value: string }) => t.Key === "Project" && t.Value === "qa-dashboard")
   )

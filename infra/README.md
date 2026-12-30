@@ -85,8 +85,9 @@ After deploying the reviewed worker, confirm the selected snapshot and launch cr
 
 | Setting | Purpose |
 | --- | --- |
-| `PilotIssue` | Defaults to `OFF`. Set the exact approved SCRUM key after provisioning the QA inputs. QA and Automation require this key. Intake returns 503 when both `PilotIssue` and `RefinementByLabel` are `OFF`. |
+| `PilotIssue` | Defaults to `OFF`. Set an exact SCRUM key for a single-Story pilot. Intake returns 503 when this setting and both label modes are `OFF`. |
 | `RefinementByLabel` | Defaults to `OFF`. Set to `ON` to run Product for eligible Story creations across SCRUM without selecting each key in AWS. |
+| `QaByLabel` | Defaults to `OFF`. Set to `ON` to run QA for eligible SCRUM Stories with `agent-pilot` after a human transition into QA AUTOMATION. Test Author and proposal publication use the Story key from the admitted QA job. |
 | `BotIds` | Three distinct Jira account IDs separated by commas. |
 | `Revision` and `SnapshotHash` | Trusted 40-character Git SHA and SHA-256 digest of its reviewed source snapshot. Both are required for QA. |
 | `Model` | Defaults to `gpt-5.4-mini`. Confirm availability and spending authority before enabling. |
@@ -104,7 +105,7 @@ Before increasing `LaunchLimit`, check the pending journal entries, the work que
 - The VPC has two public subnets, no NAT gateway, no inbound rules on the task security group and outbound TCP 443. Each running task uses a public IPv4 address for outbound connectivity. This permits HTTPS to arbitrary destinations. Review egress controls before using sensitive repositories.
 - S3 blocks public access, requires TLS and uses server-side encryption. Tasks can read their own role's input prefix and write their own report prefix. Only QA and Automation can read snapshots. Model credentials are injected by the ECS execution roles. The dispatcher can pass only the six agent task and execution roles. It cannot launch the demo.
 - CloudWatch keeps logs for 14 days. Eight alarms cover Lambda errors and DLQ depth. Notification routing is pending. SQS uses managed encryption. Work expires after four days and DLQ entries after 14 days. The DynamoDB journal uses AWS-managed encryption. Receipts and terminal jobs expire after 30 days. S3 objects expire after 30 days. Stack deletion retains the bucket and table with their expiry policies, including unresolved jobs and locks until manual recovery. It removes the dashboard, stack log groups and queues. Account bootstrap assets and external secrets require separate cleanup.
-- Pause Jira first, set `PilotIssue=OFF` and `RefinementByLabel=OFF`, then drain or disable queued work. The intake switch leaves admitted jobs intact. Verify task status and lock ownership before redriving dispatch failures. For stream failures inspect the failed record metadata and pending journal entries before requeuing the original job ID under its Story group. Keep the previous assembly, parameter values and images for rollback.
+- Pause Jira first, set `PilotIssue=OFF`, `RefinementByLabel=OFF` and `QaByLabel=OFF`, then drain or disable queued work. The intake switches leave admitted jobs intact. Verify task status and lock ownership before redriving dispatch failures. For stream failures inspect the failed record metadata and pending journal entries before requeuing the original job ID under its Story group. Keep the previous assembly, parameter values and images for rollback.
 - Jira feedback and GitHub publication use dedicated bot identities and separate opt-in switches. Review the generated PR and its test evidence before merge, and move the Story to Done manually.
 
 ## Phase 6D — Review and publish a completed proposal
@@ -173,7 +174,13 @@ Deploy with `JiraFeedback=OFF` initially. To enable the pilot, provision these t
 
 Confirm `BotIds` lists Refinement, QA and Test Author in that order. The Lambda verifies the actual identity against the role before writing. After a controlled review, set `JiraFeedback=ON` and trigger a new job. To recover an earlier report, use the operator command instead of rerunning the agent.
 
-For a label-based refinement demo, set `RefinementByLabel=ON` once and confirm the journal has launch credits. Keep Jira's **Issue created** event enabled. Create a **Story** in **SCRUM** with status **To Do** and include `agent-pilot` in the creation form. A Story with `foundation` is ineligible. Moving an existing Story to To Do or adding the label after creation does not trigger Refinement. With `JiraFeedback=ON`, the Refinement bot can update the description and post questions while the Story still matches the creation input. `PilotIssue=OFF` allows this Product-only demo when the label mode is enabled. QA and Automation still require their approved key and snapshot. All roles share the same cumulative launch meter.
+### Run a label-based demo
+
+1. Deploy `PilotIssue=OFF`, `RefinementByLabel=ON`, `QaByLabel=ON` and `JiraFeedback=ON`. Set `AutoPublish=ON` for automatic PRs once GitHub publication is configured. Pin a reviewed snapshot and confirm that the shared launch meter has capacity for the three agents.
+2. Enable Jira's **Issue created** and **Issue updated** webhook events. Create a **Story** in **SCRUM** with status **To Do** and add `agent-pilot` in the creation form. A Story with `foundation` is ineligible. Refinement runs on creation and can update the description and post questions.
+3. Confirm the acceptance criteria and move the Story through **In Progress** into **QA AUTOMATION**. QA uses the key in the signed Jira event and the stack's selected snapshot. When QA identifies an actionable coverage gap, Test Author uses that same Story and snapshot.
+
+Reuse the same stack settings for subsequent Stories. Refresh the reviewed snapshot when you want QA to analyze a newer revision. Automatic proposal publication requires the selected revision to match GitHub `main`. Keep `QaByLabel=OFF` for a Refinement-only demo with `PilotIssue=OFF`.
 
 Use the shared stream failure queue to inspect publication failures. Check whether the comment marker already exists and the Story still matches the job before retrying. The Product description update is recoverable when the expected description was already written. The two imported Jira secrets are external to CloudFormation and require independent cleanup.
 

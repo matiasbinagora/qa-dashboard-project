@@ -83,3 +83,18 @@ test("label mode publishes Product reports for their own Story while QA stays ke
     assert.deepEqual(qa.calls, []);
   }
 });
+
+test("QA label mode posts progress and coverage to the admitted Story", async () => {
+  const labeled = { ...config, ISSUE: "OFF", QA_BY_LABEL: "ON" };
+  const pending = fixture("qa", "pending", "INSERT");
+  await publishJiraEvents(pending.event, labeled, pending.ports);
+  assert.deepEqual(pending.calls, ["read", "qa", [issue, id, "pending", "qa"]]);
+  const completed = fixture("qa", "completed");
+  await publishJiraEvents(completed.event, labeled, completed.ports);
+  assert.deepEqual(completed.calls, ["read", "report", "qa", [issue, id, "qa", "qa"]]);
+
+  const mismatch = fixture("qa", "completed");
+  mismatch.row.issue = "SCRUM-2";
+  await publishJiraEvents(mismatch.event, labeled, mismatch.ports);
+  assert.deepEqual(mismatch.calls, ["read"]);
+});

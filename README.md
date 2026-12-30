@@ -86,7 +86,7 @@ Open [the dashboard](http://127.0.0.1:4174). It shows the pilot issue, pinned re
 The board flow is **To Do → In Progress → QA AUTOMATION → Done**. Keep the handoffs visible in Jira.
 
 1. Create an eligible Story in **To Do** with `agent-pilot`. When label-based refinement is enabled, Refinement can expand the description and post questions or link its report.
-2. Confirm the acceptance criteria. Have the operator pin the Story key and the hash of a reviewed source snapshot, then move the Story through **In Progress** into **QA AUTOMATION**. The human transition starts QA Discovery for the selected Story.
+2. Confirm the acceptance criteria and move the Story through **In Progress** into **QA AUTOMATION**. With [`QaByLabel=ON`](infra/README.md#run-a-label-based-demo), the human transition starts QA Discovery for any eligible Story using the stack's pinned source snapshot. In single-Story mode, the operator selects the Jira key first.
 3. Follow the QA comment and report. If QA finds an actionable test gap, Test Author proposes tests and the configured GitHub workflow opens a PR for human review. Proposal mode publishes the candidate for review. The separate verification mode runs the checks.
 4. Review the PR and intended test evidence, then move the Story to **Done** in Jira.
 

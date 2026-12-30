@@ -61,9 +61,12 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
   }
   template.hasParameter("PilotIssue", { Default: "OFF" });
   template.hasParameter("RefinementByLabel", { Default: "OFF", AllowedPattern: "OFF|ON" });
+  template.hasParameter("QaByLabel", { Default: "OFF", AllowedPattern: "OFF|ON" });
   template.hasResourceProperties("AWS::Lambda::Function", {
     Handler: "index.ingress",
-    Environment: { Variables: { REFINEMENT_BY_LABEL: { Ref: "RefinementByLabel" } } },
+    Environment: { Variables: {
+      REFINEMENT_BY_LABEL: { Ref: "RefinementByLabel" }, QA_BY_LABEL: { Ref: "QaByLabel" },
+    } },
   });
   template.hasParameter("LaunchLimit", { Default: 9, MinValue: 1, MaxValue: 150 });
   template.hasParameter("JiraFeedback", { Default: "OFF" });
@@ -96,6 +99,7 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     Environment: { Variables: {
       JIRA_FEEDBACK: { Ref: "JiraFeedback" },
       REFINEMENT_BY_LABEL: { Ref: "RefinementByLabel" },
+      QA_BY_LABEL: { Ref: "QaByLabel" },
     } },
   });
   template.hasResourceProperties("AWS::Lambda::Function", {
@@ -103,6 +107,7 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     ReservedConcurrentExecutions: 1,
     Environment: { Variables: {
       REFINEMENT_BY_LABEL: Match.absent(),
+      QA_BY_LABEL: { Ref: "QaByLabel" },
       AUTO_PUBLISH: { "Fn::If": ["HasGitHubOidcProvider", { Ref: "AutoPublish" }, "OFF"] },
     } },
   });
