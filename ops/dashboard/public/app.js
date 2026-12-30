@@ -12,6 +12,9 @@ let pending = false;
 let refreshQueued = false;
 let lastAppState;
 let lastChangeState;
+const demoKey = "daymark.dashboard.demoSince";
+const savedDemo = Number(sessionStorage.getItem(demoKey));
+let demoSince = Number.isSafeInteger(savedDemo) && savedDemo > 0 && savedDemo <= Date.now() ? savedDemo : null;
 
 function element(tag, text, className) {
   const item = document.createElement(tag);
@@ -157,22 +160,45 @@ function render(data) {
   renderActivity(data?.activity);
 }
 
+function renderDemoScope() {
+  $("demo-session").textContent = demoSince === null ? "Start demo session" : "Show history";
+  $("demo-scope").hidden = demoSince === null;
+  $("demo-scope").textContent = demoSince === null ? ""
+    : `Demo session started ${time.format(new Date(demoSince))}. Showing new job activity.`;
+}
+
+function toggleDemoSession() {
+  demoSince = demoSince === null ? Date.now() : null;
+  if (demoSince === null) sessionStorage.removeItem(demoKey);
+  else sessionStorage.setItem(demoKey, String(demoSince));
+  renderDemoScope();
+  if (snapshot) {
+    render({ ...snapshot, demoSince, activity: demoSince === null ? null : { events: [], totals: [] } });
+  }
+  $("freshness").textContent = "Refreshing job activity…";
+  void refresh();
+}
+
 async function refresh() {
   if (pending) { refreshQueued = true; return; }
   const hours = $("window").value;
+  const since = demoSince;
+  const request = new URLSearchParams({ hours });
+  if (since !== null) request.set("demoSince", String(since));
+  const isCurrent = () => hours === $("window").value && since === demoSince;
   pending = true;
   $("refresh").disabled = true;
   try {
-    const data = await api(`/api/pilot?hours=${hours}`);
-    if (hours !== $("window").value) return;
+    const data = await api(`/api/pilot?${request}`);
+    if (!isCurrent()) return;
     render(data);
     const partial = data.errors.length > 0;
     status(data.source === "sample" ? "Sample data" : partial ? "Partial AWS data" : "Live AWS", data.source === "sample" ? "sample" : partial ? "stale" : "live");
     $("freshness").textContent = `Updated ${time.format(new Date(data.observedAt))} · ${data.source === "sample" ? "Illustrative metrics" : data.stackStatus}`;
     notice(data.errors);
   } catch (error) {
-    if (hours !== $("window").value) return;
-    if (!snapshot || snapshot.hours !== Number(hours)) render(null);
+    if (!isCurrent()) return;
+    if (!snapshot || snapshot.hours !== Number(hours) || snapshot.demoSince !== since) render(null);
     status(snapshot ? "Stale data" : "AWS unavailable", "stale");
     $("freshness").textContent = snapshot ? `Last successful refresh: ${time.format(new Date(snapshot.observedAt))}` : "Live data is unavailable.";
     notice([error.message]);
@@ -262,11 +288,14 @@ $("confirm").addEventListener("close", async event => {
 });
 
 $("refresh").addEventListener("click", refresh);
+$("demo-session").addEventListener("click", toggleDemoSession);
 $("window").addEventListener("change", refresh);
 $("agent-filter").addEventListener("change", () => renderEvents(snapshot?.activity));
 try {
   config = await api("/api/config");
   links(null);
+  renderDemoScope();
+  $("demo-session").disabled = false;
   void refresh();
   void pollRuntime();
   window.setInterval(() => { if (document.visibilityState === "visible" && !pending) void refresh(); }, 30_000);

@@ -16,6 +16,10 @@ Open [the local dashboard](http://127.0.0.1:4174). Assign `DAYMARK_DASHBOARD_POR
 
 For a rehearsal without AWS, run `npm run ops:dashboard -- --sample`. The dashboard marks those numbers as sample data. A live connection failure stays visible and keeps the last successful result for the selected window, when available.
 
+## Start with an empty activity view
+
+Click **Start demo session** before creating the demo Story in Jira. The activity counts, chart, and recent job events show events from that moment within the selected time range. The session survives a reload in the same tab. **Show history** restores the normal time range view. This filter leaves AWS logs, queue counts, and launch capacity intact.
+
 ## Open Daymark during the demo
 
 Start Docker, then click **Start Daymark**. The dashboard starts an isolated PostgreSQL container on loopback port 55434, seeds it on first use, builds and starts the Next.js app on [port 3100](http://127.0.0.1:3100). When the app responds, it opens in a new tab. If the browser blocks this tab, click **Open Daymark** once the app is ready.

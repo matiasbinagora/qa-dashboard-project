@@ -252,7 +252,14 @@ h1 {
 .filters {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+.demo-scope {
+  border-left: 3px solid var(--amber);
+  color: var(--soft);
+  padding: 5px 10px;
+  margin: 0 0 16px;
 }
 select,input {
   background: var(--white);

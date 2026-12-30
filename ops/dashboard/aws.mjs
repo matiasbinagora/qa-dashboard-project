@@ -76,8 +76,14 @@ async function logs(groups, dates, query) {
   throw new OperatorError("CloudWatch Logs Insights did not finish. Try a shorter time range.");
 }
 
-const filter = 'filter event = "daymark.job.state"';
-async function jobEvents(groups, dates) {
+const jobEvent = 'filter event = "daymark.job.state"';
+
+export function activityFilter(demoSince) {
+  return demoSince === null ? jobEvent : `${jobEvent} | filter toMillis(@timestamp) >= ${demoSince}`;
+}
+
+async function jobEvents(groups, dates, demoSince) {
+  const filter = activityFilter(demoSince);
   const [events, totals] = await Promise.all([
     logs(groups, dates, filter + " | fields @timestamp, issue, role, state, durationSeconds, jobId | sort @timestamp desc | limit 25"),
     logs(groups, dates, filter + " | stats count(*) as jobs, avg(durationSeconds) as avgSeconds by role, state"),
@@ -125,20 +131,25 @@ async function capacity(stack) {
   return { used, limit, available: Math.max(0, limit - used) };
 }
 
-export async function readPilot(hours) {
+/**
+ * @param {number} hours
+ * @param {number | null} [demoSince]
+ */
+export async function readPilot(hours, demoSince = null) {
   const stack = await describe();
   const resources = await topology(stack);
   const end = Date.now();
   const dates = { end, start: end - hours * 3600_000 };
+  const activityDates = { ...dates, start: Math.max(dates.start, demoSince ?? dates.start) };
   const [activity, queues, usage, infrastructure] = await Promise.allSettled([
-    jobEvents(resources.logGroups, dates), Promise.all(resources.queues.map(readQueue)),
+    jobEvents(resources.logGroups, activityDates, demoSince), Promise.all(resources.queues.map(readQueue)),
     capacity(stack), metrics(resources, dates),
   ]);
   const value = result => result.status === "fulfilled" ? result.value : null;
   const errors = [["Job activity", activity], ["Queues", queues], ["Launch capacity", usage], ["Infrastructure metrics", infrastructure]]
     .filter(([, result]) => result.status === "rejected").map(([name, result]) =>
       `${name}: ${result.reason instanceof OperatorError ? result.reason.message : "Data unavailable."}`);
-  return { source: "live", observedAt: new Date(end).toISOString(), hours, issue: stack.parameters.PilotIssue,
+  return { source: "live", observedAt: new Date(end).toISOString(), hours, demoSince, issue: stack.parameters.PilotIssue,
     revision: stack.parameters.Revision, stackStatus: stack.status, dashboard: stack.outputs.OperationsDashboard,
     activity: value(activity), queues: value(queues), capacity: value(usage), infrastructure: value(infrastructure), errors };
 }
