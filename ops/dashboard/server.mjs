@@ -39,19 +39,24 @@ async function requestBody(req) {
   catch { throw new OperatorError("Invalid JSON."); }
 }
 
-function pilot(hours) {
-  if (sample) return samplePilot(hours);
-  const found = cache.get(hours);
+function pilot(hours, demoSince) {
+  if (sample) return samplePilot(hours, demoSince);
+  const key = `${hours}/${demoSince ?? ""}`;
+  const found = cache.get(key);
   if (found?.pending || (found && Date.now() < found.expiry)) return found.result;
+  for (const [cachedKey, entry] of cache) {
+    if (!entry.pending && entry.expiry <= Date.now()) cache.delete(cachedKey);
+  }
+  if (cache.size >= 12) throw new OperatorError("Too many dashboard views are refreshing. Try again shortly.");
   const entry = { pending: true, expiry: 0 };
-  entry.result = readPilot(hours).catch(error => {
-    if (cache.get(hours) === entry) cache.delete(hours);
+  entry.result = readPilot(hours, demoSince).catch(error => {
+    if (cache.get(key) === entry) cache.delete(key);
     throw error;
   }).finally(() => {
     entry.pending = false;
     entry.expiry = Date.now() + 30_000;
   });
-  cache.set(hours, entry);
+  cache.set(key, entry);
   return entry.result;
 }
 
@@ -70,7 +75,11 @@ const server = createServer(async (req, res) => {
       if (route === "/api/pilot") {
         const hours = Number(url.searchParams.get("hours") ?? 3);
         if (!windows.has(hours)) return httpError(400, "Choose a supported time range.");
-        return json(res, 200, await pilot(hours));
+        const rawSince = url.searchParams.get("demoSince");
+        const demoSince = rawSince === null ? null : Number(rawSince);
+        if (demoSince !== null && (!Number.isSafeInteger(demoSince) || demoSince <= 0 || demoSince > Date.now()))
+          return httpError(400, "Invalid demo session timestamp.");
+        return json(res, 200, await pilot(hours, demoSince));
       }
       const entry = assets.get(route);
       if (!entry) return httpError(404, "Page not found.");
