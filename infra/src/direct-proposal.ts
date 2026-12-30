@@ -87,15 +87,17 @@ export async function publishDirectProposal(
 
   if (head === job.revision) {
     const result = await github("graphql", { query: commitMutation, variables: { input: {
-      branch: { repositoryNameWithOwner: repo, refName: branch },
+      branch: { repositoryNameWithOwner: repo, branchName: branch },
       expectedHeadOid: job.revision,
       message: { headline: `[${job.issue}] Propose test coverage`, body: marker },
       fileChanges: { additions: changes.files.map(file => ({
         path: file.path, contents: Buffer.from(file.source + "\n").toString("base64"),
       })) },
     } } });
-    head = z.object({ data: z.object({ createCommitOnBranch: z.object({ commit: z.object({ oid: sha }) }) }) })
-      .parse(result).data.createCommitOnBranch.commit.oid;
+    const committed = z.object({ data: z.object({ createCommitOnBranch: z.object({ commit: z.object({ oid: sha }) }) }) })
+      .safeParse(result);
+    if (!committed.success) throw Error("GitHub did not return a commit for the proposal branch");
+    head = committed.data.data.createCommitOnBranch.commit.oid;
   } else {
     // Resume a retry only from the bot's commit for this job and original parent.
     const commit = z.object({
