@@ -9,7 +9,7 @@ export const githubAppCredentials = z.strictObject({
   privateKey: z.string().min(1),
 });
 
-export async function githubApi(token: string, path: string, body?: object): Promise<unknown> {
+export async function githubApi(token: string, path: string, body?: object, allowMissing = false): Promise<unknown> {
   const method = body ? "POST" : "GET";
   const response = await fetch("https://api.github.com/" + path, {
     method,
@@ -25,6 +25,7 @@ export async function githubApi(token: string, path: string, body?: object): Pro
   }).catch(cause => {
     throw Error("GitHub API transport failed for " + method + " " + path.split("?")[0], { cause });
   });
+  if (allowMissing && response.status === 404) return undefined;
   if (!response.ok) throw Error("GitHub API request failed (HTTP " + response.status + ")");
   return response.status === 204 ? undefined : response.json();
 }
@@ -54,7 +55,7 @@ export async function githubMainHead(token: string) {
 
 export async function installationToken(
   { appId, privateKey }: z.infer<typeof githubAppCredentials>,
-  permissions: { actions: "write" } | { contents: "write"; pull_requests: "write" },
+  permissions: { contents: "write"; pull_requests: "write" },
 ) {
   const now = Math.floor(Date.now() / 1000);
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");

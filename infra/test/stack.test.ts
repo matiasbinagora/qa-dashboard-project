@@ -103,12 +103,13 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     } },
   });
   template.hasResourceProperties("AWS::Lambda::Function", {
-    Handler: "automation-dispatcher.dispatch",
+    Handler: "automation-publisher.publish",
     ReservedConcurrentExecutions: 1,
     Environment: { Variables: {
       REFINEMENT_BY_LABEL: Match.absent(),
       QA_BY_LABEL: { Ref: "QaByLabel" },
-      AUTO_PUBLISH: { "Fn::If": ["HasGitHubOidcProvider", { Ref: "AutoPublish" }, "OFF"] },
+      AUTO_PUBLISH: { Ref: "AutoPublish" },
+      JIRA_FEEDBACK: { Ref: "JiraFeedback" },
     } },
   });
   template.hasResource("AWS::IAM::Role", {
@@ -186,12 +187,14 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     Environment: { Variables: { ACCOUNT_TAG: "Example", STAGE_TAG: "dev" } },
   });
   assert.doesNotMatch(dispatcher, /DemoTask|secretsmanager/);
-  const reviewDispatcher = JSON.stringify(policies.find(([id]) => id.startsWith("automationReviewServiceRole"))?.[1]);
+  const reviewPublisher = JSON.stringify(policies.find(([id]) => id.startsWith("automationReviewServiceRole"))?.[1]);
   const runnerRole = template.findResources("AWS::IAM::Role").AutomationReviewRunner15688E51;
   const runner = JSON.stringify(runnerRole);
-  assert.match(reviewDispatcher, /"Action":"ssm:GetParameter"/);
-  assert.match(reviewDispatcher, /:parameter\/daymark\/github-qa-app"/);
-  assert.doesNotMatch(reviewDispatcher, /jira-test-author|secretsmanager|ssm:PutParameter/);
+  assert.match(reviewPublisher, /"Action":"ssm:GetParameter"/);
+  assert.match(reviewPublisher, /:parameter\/daymark\/github-qa-app"/);
+  assert.match(reviewPublisher, /:parameter\/daymark\/jira-test-author"/);
+  assert.match(reviewPublisher, /reports\/automation\/\*/);
+  assert.doesNotMatch(reviewPublisher, /reports\/qa|snapshots|secretsmanager|ssm:PutParameter/);
   assert.match(runner, /"Action":"ssm:GetParameter"/);
   assert.match(runner, /:parameter\/daymark\/github-qa-app"/);
   assert.match(runner, /:parameter\/daymark\/jira-test-author"/);

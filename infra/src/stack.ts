@@ -10,7 +10,6 @@ import {
   RemovalPolicy,
   Stack,
   Tags,
-  Token,
   aws_apigatewayv2 as api,
   aws_apigatewayv2_integrations as integrations,
   aws_cloudwatch as cw,
@@ -297,16 +296,16 @@ export class Pilot extends Stack {
     });
     const githubAppArn = reviewParameterArn(reviewParameters.githubApp);
     const testAuthorArn = reviewParameterArn(reviewParameters.jiraTestAuthor);
-    const automationDispatcher = fn("automationReview", {
-      TABLE: table.tableName, ISSUE: issue, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
-      QA_BY_LABEL: qaByLabel,
-      AUTO_PUBLISH: Token.asString(Fn.conditionIf(hasProvider.logicalId, autoPublish, "OFF")),
-    }, 1, "automation-dispatcher.dispatch", 120);
-    table.grant(automationDispatcher, "dynamodb:GetItem");
-    automationDispatcher.addToRolePolicy(new iam.PolicyStatement({
-      actions: ["ssm:GetParameter"], resources: [githubAppArn],
+    const automationPublisher = fn("automationReview", {
+      TABLE: table.tableName, BUCKET: bucket.bucketName, ISSUE: issue, REVISION: revision, SNAPSHOT_HASH: snapshotHash,
+      QA_BY_LABEL: qaByLabel, BOT_IDS: bots, JIRA_FEEDBACK: jiraFeedback, AUTO_PUBLISH: autoPublish,
+    }, 1, "automation-publisher.publish", 120);
+    table.grant(automationPublisher, "dynamodb:GetItem");
+    bucket.grantRead(automationPublisher, "reports/automation/*");
+    automationPublisher.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["ssm:GetParameter"], resources: [githubAppArn, testAuthorArn],
     }));
-    automationDispatcher.addEventSource(new sources.DynamoEventSource(table, {
+    automationPublisher.addEventSource(new sources.DynamoEventSource(table, {
       startingPosition: lambda.StartingPosition.LATEST,
       batchSize: 1,
       retryAttempts: 5,
@@ -473,7 +472,7 @@ export class Pilot extends Stack {
     );
     dashboard.addWidgets(new cw.GraphWidget({
       title: "Lambda errors", width: 24,
-      left: [ingress, forward, dispatcher, results, publisher, automationDispatcher].map(
+      left: [ingress, forward, dispatcher, results, publisher, automationPublisher].map(
         fn => fn.metricErrors({ statistic: "Sum", period: Duration.minutes(1) }),
       ),
     }));

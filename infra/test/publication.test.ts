@@ -11,7 +11,7 @@ import { assessPair, publishProposal, review, type ReviewPorts } from "../src/pu
 import { digest } from "../src/protocol";
 import { botLogin, openReview, repo } from "../src/github";
 import { githubPublisher } from "../src/github-app";
-import { githubApi, githubMainHead, installationToken } from "../src/github-auth";
+import { githubMainHead } from "../src/github-auth";
 
 const revision = "1".repeat(40);
 const files = { "lib/tasks.ts": "export const visibleTasks = () => []" };
@@ -211,8 +211,9 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
 
   const paths: string[] = [];
   const publicationPermissions = { contents: "write", pull_requests: "write" };
-  let permissions: Record<string, string> = publicationPermissions;
+  const permissions = publicationPermissions;
   let granted = [repo];
+  let grantedPermissions: Record<string, string> = permissions;
   t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
     const url = new URL(input);
     assert.equal(url.origin, "https://api.github.com");
@@ -221,10 +222,6 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
     if (url.pathname.endsWith("/pulls")) {
       assert.equal(authorization, "Bearer test-installation-token");
       return Response.json([]);
-    }
-    if (url.pathname.endsWith("/dispatches")) {
-      assert.equal(authorization, "Bearer test-installation-token");
-      return new Response(null, { status: 204 });
     }
     const [header, payload, signature] = authorization.slice("Bearer ".length).split(".");
     assert.ok(verify("RSA-SHA256", Buffer.from(header + "." + payload), publicKey, Buffer.from(signature, "base64url")));
@@ -235,7 +232,7 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
     assert.deepEqual(JSON.parse(String(options.body)), { repositories: ["qa-dashboard-project"], permissions });
     return Response.json({
       token: "test-installation-token",
-      permissions: { ...permissions, metadata: "read" },
+      permissions: { ...grantedPermissions, metadata: "read" },
       repositories: granted.map(full_name => ({ full_name })),
     });
   });
@@ -246,13 +243,8 @@ test("[SCRUM-15] publisher requests and checks an installation token limited to 
   granted = [repo, "matiasbinagora/another-repo"];
   await assert.rejects(githubPublisher());
   granted = [repo];
-  permissions = { actions: "write" };
-  const token = await installationToken({
-    appId: "123", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-  }, { actions: "write" });
-  assert.equal(await githubApi(token, "repos/" + repo + "/actions/workflows/automation-review.yml/dispatches", {
-    ref: "main", inputs: { issue: "SCRUM-16", qa_job_id: qaId },
-  }), undefined);
+  grantedPermissions = { actions: "write" };
+  await assert.rejects(githubPublisher(), /Unexpected GitHub installation token permissions/);
 });
 
 test("[SCRUM-20] a socket failure re-reads the GitHub main ref", async (t) => {

@@ -91,6 +91,31 @@ test("[SCRUM-17] AWS verifies the selected bot account before any Jira write", a
   expect(calls).toEqual(["/_edge/tenant_info", "/rest/api/3/myself"]);
 });
 
+test("[SCRUM-26] Test Author posts a proposal link once without rechecking Story text", async () => {
+  const story = { ...example, key: "SCRUM-26", status: "QA AUTOMATION" };
+  const marker = "Daymark review fixture";
+  const message = { title: "Test proposal ready for manual review", links: [
+    { label: "Review the pull request", href: "https://github.com/matiasbinagora/qa-dashboard-project/pull/37" },
+  ] };
+  const comments: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("tenant_info")) return Response.json({ cloudId: "55630bf8-9fbf-4bab-bf46-7df60196d267" });
+    if (url.endsWith("/myself")) return Response.json({ accountId: "test-author" });
+    expect(new URL(url).pathname).toBe("/rest/api/3/issue/SCRUM-26/comment");
+    if (init.method === "GET") return Response.json({ total: comments.length, comments });
+    expect(init.method).toBe("POST");
+    comments.push({ ...JSON.parse(String(init.body)), author: { accountId: "test-author" } });
+    return Response.json({});
+  });
+  const jira = await reviewJira(story, "automation", {
+    role: "automation", email: "bot@example.invalid", token: "fixture", accountId: "test-author",
+  });
+  await jira.proposalComment(message, marker);
+  await jira.proposalComment(message, marker);
+  expect(comments).toHaveLength(1);
+  expect(JSON.stringify(comments[0])).toContain(message.links[0].href);
+});
+
 test("QA edits its queued comment through completion and ignores duplicate or late notices", async () => {
   const story = { ...example, key: "SCRUM-18", status: "QA AUTOMATION" };
   const marker = "Daymark qa report " + "a".repeat(64);

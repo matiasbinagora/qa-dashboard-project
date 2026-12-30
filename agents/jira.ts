@@ -124,6 +124,11 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     if (!(await matches(description))) throw Error("Story changed before comment");
     await api(role, path + "/comment", "POST", { body: commentDocument(message, marker) });
   }
+  async function proposalComment(message: BotComment, marker: string) {
+    if (role !== "automation" || scoped?.role !== "automation") throw Error("Test Author identity required");
+    if (await posted(marker)) return;
+    await api(role, path + "/comment", "POST", { body: commentDocument(message, marker) });
+  }
   async function qaComment(message: BotComment, marker: string, phase: "queued" | "running" | "finished") {
     if (role !== "qa") throw Error("QA comment requires the QA bot");
     const existing = await ownComments(marker);
@@ -165,7 +170,7 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     if (Object.values(bots).includes(result.author.accountId)) throw Error("Expected a human reply");
     return { text: z.string().trim().min(1).max(8000).parse(plain(result.body)), updated: result.updated };
   }
-  return { current, comment, qaComment, refine, reply, posted };
+  return { current, comment, proposalComment, qaComment, refine, reply, posted };
 }
 
 export async function jiraPilot() {
