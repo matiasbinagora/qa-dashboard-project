@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { pilotDatabase } from "../lib/pilot";
 import { request } from "./contracts";
-import { answers, example, fixtureModel } from "./fixtures";
+import { answers, example, fixtureAnswer, fixtureModel } from "./fixtures";
 import { execute } from "./roles";
 
 const sql = pilotDatabase("queue");
@@ -20,13 +20,13 @@ async function work() {
         file.source = file.source.replace(example.key, input.story.key);
         if (input.story.labels.includes("fixture-red"))
           file.source = file.source.replace("[task,other]);", "[other,task]);");
-        if (input.files[file.path]) {
+        if (input.files?.[file.path]) {
           const coverage = value.qa.rows[0];
           coverage.status = "covered";
           coverage.scenario = "[" + input.story.key + "] " + coverage.scenario;
         }
       }
-      const result = await execute(input, fixtureModel(value[input.role]));
+      const result = await execute(input, fixtureModel(fixtureAnswer(input, value)));
       await tx`update pilot_requests set result=${tx.json(result)} where run_id=${row.run_id} and role=${row.role}`;
       console.log(row.run_id, row.role, "completed");
     } catch {

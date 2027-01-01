@@ -31,18 +31,12 @@ const payload = z.object({
   changelog: z
     .object({
       id: z.union([z.string().min(1), z.number().int()]),
-      items: z.array(
-        z.object({
-          field: z.string(),
-          fromString: z.string().nullable().optional(),
-          toString: z.string().nullable().optional(),
-        }),
-      ),
+      items: z.array(z.looseObject({ field: z.string() })),
     })
     .optional(),
 });
 
-export function classify(data: unknown, bots: string[]) {
+export function classify(data: unknown, bots: string[], reviewEdits = false) {
   const parsed = payload.safeParse(data);
   if (!parsed.success) return { eligible: false };
   const { user, issue, webhookEvent, changelog } = parsed.data;
@@ -54,15 +48,21 @@ export function classify(data: unknown, bots: string[]) {
       job: status === "To Do" ? { issue: issue.key, action: "created", change: "created" } : undefined,
     };
   }
+  if (reviewEdits && status === "To Do" && user && !bots.includes(user.accountId) && changelog &&
+      changelog.items.some(item => ["summary", "description"].includes(item.field.toLowerCase()))) {
+    return { eligible: true, job: { issue: issue.key, action: "created", change: "review-" + changelog.id } };
+  }
   const transition = changelog?.items.find((item) => item.field === "status");
+  const destination: unknown = transition && Object.hasOwn(transition, "toString") ? transition.toString : undefined;
   if (
     !user ||
     bots.includes(user.accountId) ||
     !changelog ||
-    !transition?.fromString ||
+    typeof transition?.fromString !== "string" ||
+    !transition.fromString ||
     transition.fromString === status ||
     status !== "QA AUTOMATION" ||
-    transition.toString !== status
+    destination !== status
   )
     return { eligible: true };
   return {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isolatedChecks } from "./checks";
-import { answers, example, fixtureModel } from "./fixtures";
+import { example, fixtureAnswer, fixtureModel } from "./fixtures";
 import { branch, git, snapshot } from "./repository";
 import { execute } from "./roles";
 import { handle, type Ports } from "./workflow";
@@ -25,11 +25,11 @@ async function demo() {
     const story = { ...example, status: "To Do" };
     const ports: Ports = {
       story: async () => story,
-      refine: async (_, description) => {
-        story.description = description;
+      ready: async (_, ready) => {
+        story.labels = story.labels.filter(label => label !== "ai-ready").concat(ready ? ["ai-ready"] : []);
       },
       comment: async (issue, role, body) => console.log(issue, role, body),
-      agent: (job) => execute(job, fixtureModel(answers[job.role])),
+      agent: (job) => execute(job, fixtureModel(fixtureAnswer(job))),
       branch,
       snapshot,
       checks: isolatedChecks,

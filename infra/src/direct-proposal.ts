@@ -59,7 +59,11 @@ function description(job: CompletedProposal, changes: Proposal, links: ArtifactL
     "## Acceptance criteria", "",
     ...job.story.criteria.map((text, index) => `- AC${index + 1} — ${plainMarkdown(text)}`), "",
     "## Proposed scenarios", "",
-    ...(job.gaps ?? []).map(gap => `- AC${gap.criterion} · ${gap.suite} — ${plainMarkdown(gap.scenario)}`), "",
+    ...(job.gaps ?? []).flatMap(gap => [
+      `- AC${gap.criterion} · ${gap.suite} — ${plainMarkdown(gap.scenario)}`,
+      ...(gap.cases ?? []).map(test =>
+        `  - Given ${plainMarkdown(test.given)}, when ${plainMarkdown(test.when)}, then ${plainMarkdown(test.then)}.`),
+    ]), "",
     "## Test files", "", ...changes.files.map(file => `- \`${file.path}\``), "",
     "## Manual validation", "",
     "The automatic publisher does not execute the proposed tests. Review the assertions and run the relevant suites before merging.", "",

@@ -79,8 +79,8 @@ async function scenario(red: boolean) {
   function adapters(run: Run): Ports {
     return {
       story: async () => story,
-      refine: async (_, description) => {
-        story.description = description;
+      ready: async (_, ready) => {
+        story.labels = story.labels.filter(label => label !== "ai-ready").concat(ready ? ["ai-ready"] : []);
       },
       agent: (job) => fixtureAgent(sql, run, job),
       snapshot,

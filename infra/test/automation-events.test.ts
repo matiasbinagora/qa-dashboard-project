@@ -63,3 +63,13 @@ test("disabled, stale, unrelated and mismatched Automation events cannot publish
     ...ports, read: async () => ({ ...row, reportHash: "f".repeat(64) }),
   });
 });
+
+test("[SCRUM-16] a blocked authoring report can go to Jira with PR publication disabled", async () => {
+  const blocked = { ...row, state: "blocked" };
+  const received: unknown[] = [];
+  await publishAutomationEvents(event(blocked), { ...config, AUTO_PUBLISH: "OFF", JIRA_FEEDBACK: "ON" }, {
+    read: async () => blocked,
+    publish: async record => { received.push(record); },
+  });
+  assert.deepEqual(received, [blocked]);
+});

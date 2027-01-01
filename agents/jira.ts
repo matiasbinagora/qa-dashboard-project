@@ -2,6 +2,7 @@ import { z } from "zod";
 import { assertScope, key, storySchema, type Role, type Story } from "./contracts";
 import { commentDocument, type BotComment } from "./jira-format";
 
+const readyLabel = "ai-ready";
 const site = "https://binagora-matias.atlassian.net";
 const label = "daymark-phase5";
 const names = { product: "JIRA_REFINEMENT_BOT", qa: "JIRA_QA_BOT", automation: "JIRA_TEST_AUTHOR_BOT" };
@@ -35,18 +36,18 @@ export function criteria(description: string) {
 type BotCredentials = { email: string; token: string };
 export type ScopedJiraBot = BotCredentials & { role: Role; accountId: string };
 
-async function jiraClient(scoped?: ScopedJiraBot) {
+async function jiraClient(scoped?: ScopedJiraBot, timeLimit = 20_000) {
   if (!scoped && (process.env.JIRA_PROJECT_KEY !== "SCRUM" || new URL(process.env.JIRA_URL ?? "").origin !== site))
     throw Error("Invalid Jira site");
   const tenant = await fetch(site + "/_edge/tenant_info", {
     redirect: "error",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(Math.min(15_000, timeLimit)),
   }).catch(cause => {
     throw Error("Jira tenant lookup transport failed", { cause });
   });
   if ((await tenant.json()).cloudId !== "55630bf8-9fbf-4bab-bf46-7df60196d267")
     throw Error("Unexpected Jira tenant");
-  async function api(role: Role, path: string, method = "GET", body?: unknown): Promise<unknown> {
+  async function request(role: Role, path: string, method = "GET", body?: unknown) {
     if (scoped && scoped.role !== role) throw Error("Unexpected Jira bot role");
     const email = scoped?.email ?? process.env[names[role] + "_EMAIL"],
       token = scoped?.token ?? process.env[names[role] + "_API_TOKEN"];
@@ -54,7 +55,7 @@ async function jiraClient(scoped?: ScopedJiraBot) {
     const r = await fetch(site + "/rest/api/3" + path, {
       method,
       redirect: "error",
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(timeLimit),
       headers: {
         Authorization: "Basic " + Buffer.from(email + ":" + token).toString("base64"),
         "Content-Type": "application/json",
@@ -65,14 +66,36 @@ async function jiraClient(scoped?: ScopedJiraBot) {
       throw Error("Jira " + role + " " + method + " transport failed for " + path.split("?")[0], { cause });
     });
     if (!r.ok) throw Error("Jira " + role + " " + method + " returned " + r.status);
-    return r.status === 204 ? null : r.json();
+    return r;
+  }
+  async function api(role: Role, path: string, method = "GET", body?: unknown): Promise<unknown> {
+    const response = await request(role, path, method, body);
+    return response.status === 204 ? null : response.json();
+  }
+  async function textAttachment(role: Role, id: string) {
+    const response = await request(role, "/attachment/content/" + id + "?redirect=false");
+    const reader = response.body?.getReader();
+    if (!reader) throw Error("Attachment content unavailable");
+    const output: Uint8Array[] = [];
+    let length = 0;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(output));
+        length += value.byteLength;
+        if (length > 8192) throw Error("Attachment exceeds the review limit");
+        output.push(value);
+      }
+    } finally {
+      await reader.cancel();
+    }
   }
   const bots: Partial<Record<Role, string>> = {};
   for (const role of scoped ? [scoped.role] : Object.keys(names) as Role[])
     bots[role] = z.object({ accountId: z.string() }).parse(await api(role, "/myself")).accountId;
   if (scoped ? bots[scoped.role] !== scoped.accountId : new Set(Object.values(bots)).size !== 3)
     throw Error("Unexpected Jira bot identity");
-  return { api, bots };
+  return { api, bots, textAttachment };
 }
 
 function comparableDescription(value: string) {
@@ -86,7 +109,7 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
   if (scoped && scoped.role !== role) throw Error("Unexpected Jira bot role");
   const { api, bots } = await jiraClient(scoped);
   const path = "/issue/" + issue;
-  async function matches(description: string) {
+  async function matchingLabels(description: string) {
     const { fields } = z
       .object({
         fields: z.object({
@@ -99,7 +122,7 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
         }),
       })
       .parse(await api(scoped?.role ?? "qa", path + "?fields=summary,description,labels,status,project,issuetype"));
-    return (
+    const matches = (
       fields.project.key === "SCRUM" &&
       fields.issuetype.name === "Story" &&
       fields.status.name === (role === "product" ? "To Do" : "QA AUTOMATION") &&
@@ -108,7 +131,9 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
       fields.summary === expected.summary &&
       comparableDescription(fields.description ? plain(fields.description) : "") === comparableDescription(description)
     );
+    return matches ? fields.labels : undefined;
   }
+  const matches = async (description: string) => !!(await matchingLabels(description));
   const current = () => matches(expected.description);
   async function ownComments(marker: string) {
     const page = commentList.parse(await api(role, path + "/comment?maxResults=100"));
@@ -151,6 +176,16 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     const commentId = z.string().regex(/^\d{1,20}$/).parse(comment.id);
     await api(role, path + "/comment/" + commentId, "PUT", { body });
   }
+  async function publishStoryReview(ready: boolean, message: BotComment, marker: string) {
+    if (role !== "product") throw Error("Story Reviewer identity required");
+    if (await posted(marker)) return;
+    const labels = await matchingLabels(expected.description);
+    if (!labels) throw Error("Story changed before product review");
+    if (ready !== labels.includes(readyLabel)) {
+      await api("product", path, "PUT", { update: { labels: [ready ? { add: readyLabel } : { remove: readyLabel }] } });
+    }
+    await comment(message, marker);
+  }
   async function refine(description: string, message: string | BotComment, marker: string, beforeWrite?: () => Promise<void>) {
     if (role !== "product" || !criteria(description).length) throw Error("Refinement scope violation");
     if (await posted(marker)) return;
@@ -170,7 +205,74 @@ export async function reviewJira(expected: Story, role: Role = "automation", sco
     if (Object.values(bots).includes(result.author.accountId)) throw Error("Expected a human reply");
     return { text: z.string().trim().min(1).max(8000).parse(plain(result.body)), updated: result.updated };
   }
-  return { current, comment, proposalComment, qaComment, refine, reply, posted };
+  return { current, comment, proposalComment, qaComment, publishStoryReview, refine, reply, posted };
+}
+
+const compactContext = (value: string, length: number) => value.replace(/\s+/g, " ").trim().slice(0, length);
+
+export async function readStoryContext(expected: Story, bot: ScopedJiraBot, bots = [bot.accountId]) {
+  const issue = key.parse(expected.key);
+  assertScope(expected, issue);
+  const { api, textAttachment } = await jiraClient(bot, 3500);
+  const path = "/issue/" + issue;
+  const role = bot.role;
+  const response = await Promise.allSettled([
+    api(role, path + "/comment?maxResults=30&orderBy=-created"),
+    api(role, path + "?fields=issuelinks,attachment"),
+  ]);
+  const references: NonNullable<Story["references"]> = [];
+  const unavailable = (reference: string) => ({ reference, evidence: "Content unavailable for this review." });
+  const comments = response[0].status === "fulfilled" ? commentList.safeParse(response[0].value) : undefined;
+  if (!comments?.success) references.push(unavailable("Jira comments"));
+  if (comments?.success && comments.data.total > comments.data.comments.length)
+    references.push({ reference: "Jira comments", evidence: "Only the latest 30 comments were included." });
+  const text = comments?.success ? comments.data.comments.slice(0, 30)
+    .filter(comment => !bots.includes(comment.author.accountId))
+    .map(comment => "Comment " + (comment.id ?? "(no ID)") + ": " + compactContext(plain(comment.body), 1200)) : [];
+
+  const fields = response[1].status === "fulfilled" ? z.object({ fields: z.object({
+    issuelinks: z.array(z.object({
+      inwardIssue: z.object({ key: z.string() }).optional(),
+      outwardIssue: z.object({ key: z.string() }).optional(),
+    })).optional(),
+    attachment: z.array(z.object({
+      id: z.union([z.string(), z.number()]).optional(), filename: z.string(), size: z.number().optional(),
+    })).optional(),
+  }) }).safeParse(response[1].value) : undefined;
+  if (!fields?.success) references.push(unavailable("Jira links and attachments"));
+  else {
+    const data = fields.data.fields;
+    let textCount = 0;
+    const attachments = (data.attachment ?? []).slice(0, 6).map(async item => {
+      const reference = compactContext(item.filename, 160) || "Jira attachment";
+      const id = String(item.id ?? "");
+      if (!/^[0-9]{1,20}$/.test(id) || !/\.(?:txt|md|mmd|mermaid|puml|plantuml)$/i.test(reference) ||
+          !item.size || item.size > 8192 || textCount >= 2) return unavailable(reference);
+      textCount++;
+      try {
+        const evidence = (await textAttachment(role, id)).trim();
+        return evidence ? { reference, evidence } : unavailable(reference);
+      } catch {
+        return unavailable(reference);
+      }
+    });
+    const linked = [...new Set((data.issuelinks ?? []).flatMap(item =>
+      [item.inwardIssue?.key, item.outwardIssue?.key].filter((value): value is string => !!value && value !== issue)))];
+    if (linked.length > 6) references.push({ reference: "Linked Jira items", evidence: "Only the first six references were included." });
+    const linkedContext = linked.slice(0, 6).map(async reference => {
+      if (!key.safeParse(reference).success) return unavailable(compactContext(reference, 60));
+      try {
+        const result = z.object({ fields: z.object({ summary: z.string(), description: adf.nullable() }) })
+          .parse(await api(role, "/issue/" + reference + "?fields=summary,description"));
+        return { reference, evidence: compactContext(result.fields.summary + " — " +
+          (result.fields.description ? plain(result.fields.description) : ""), 1800) };
+      } catch {
+        return unavailable(reference);
+      }
+    });
+    references.push(...await Promise.all([...attachments, ...linkedContext]));
+  }
+  return { ...expected, comments: text, references };
 }
 
 export async function jiraPilot() {
@@ -237,6 +339,12 @@ export async function jiraPilot() {
     }
     return {
       story,
+      async ready(ready: boolean) {
+        const current = await story();
+        if (current.status !== "To Do") throw Error("Story changed before product review");
+        if (current.labels.includes(readyLabel) === ready) return;
+        await api("product", path, "PUT", { update: { labels: [ready ? { add: readyLabel } : { remove: readyLabel }] } });
+      },
       async refine(description: string) {
         const before = await story();
         if (before.description === description) return;

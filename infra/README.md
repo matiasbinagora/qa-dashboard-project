@@ -59,36 +59,34 @@ flowchart LR
     Queue -. queue metrics .-> CloudWatch
 ```
 
-1. API Gateway accepts `POST /api/jira/webhook`. The ingress function limits input to 96 KiB, verifies the HMAC over the raw body and requires the delivery identifier. The shared [classifier](../lib/pilot.ts) checks SCRUM, Story, `agent-pilot` and the `foundation` exclusion. Creation in To Do can run Product for the selected key or through the opt-in label mode. A transition to QA AUTOMATION by a user outside the bot list can run QA for the selected key.
-2. A DynamoDB transaction records the hashed delivery identifier, payload digest and normalized pending job before HTTP 202. The semantic job ID covers the issue and creation or transition ID. An existing delivery or job returns 200. Unrelated events return 204. [DynamoDB Streams](https://docs.aws.amazon.com/lambda/latest/dg/with-ddb.html) forwards pending inserts to SQS FIFO with the Story as group and the job ID as deduplication key. Stream failures and queue failures have separate dead-letter queues.
+1. API Gateway accepts `POST /api/jira/webhook`. The ingress function limits input to 96 KiB, verifies the HMAC over the raw body and requires the delivery identifier. The shared [classifier](../lib/pilot.ts) checks SCRUM, Story, `agent-pilot` and the `foundation` exclusion. Creation or a human edit to summary or description in To Do can run Story Reviewer for the selected key or through the opt-in label mode. A human transition to QA AUTOMATION starts QA Planner. Jira reads augment the signed Story fields with bounded, same-project context.
+2. A DynamoDB transaction records the hashed delivery identifier, payload digest and normalized pending job before HTTP 202. The semantic job ID covers the issue and creation, requirements edit or transition ID. An existing delivery or job returns 200. Unrelated events return 204. [DynamoDB Streams](https://docs.aws.amazon.com/lambda/latest/dg/with-ddb.html) forwards pending inserts to SQS FIFO with the Story as group and the job ID as deduplication key. Stream failures and queue failures have separate dead-letter queues.
 3. Dispatch atomically takes the Story lock, charges a launch credit and pins the task definition. The job ID doubles as the [RunTask client token](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_RunTask.html). Only the job ID is passed in the container override. The dispatcher records the returned task ARN separately. A retry after a lost response reuses the launch token. Never delete a lock merely because a message became visible again.
-4. Three Fargate definitions reuse [the SDK roles](../agents/roles.ts). Product proposes a refinement. QA maps numbered criteria to coverage in a pinned snapshot. Automation receives confirmed gaps only after a successful, unblocked QA report. The worker validates proposed paths and test shape. It never executes model output. Inputs come from signed Story fields, without comment history. The optional Codex review is disabled.
+4. Three Fargate definitions reuse [the SDK roles](../agents/roles.ts). Story Reviewer evaluates the supplied requirements. QA Planner maps numbered criteria to proposed test cases without reading a snapshot. Test Author receives the plan and test examples only after an unblocked handoff. The worker checks proposed paths and test shape. Test execution stays with the reviewer. The optional Codex review is disabled.
 5. [ECS task events](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html) drive completion. Results checks the cluster, ARN, definition, launch identity, stop reason, exit code, S3 SHA-256, report schema, issue, role and revision. A single transaction records the terminal state, releases the owned lock and optionally creates the automation job. `completed` means a validated role report. It does not certify passing tests or change Jira.
 6. Every five minutes reconciliation scans the small pilot journal, rechecks running tasks and requests a stop after ten minutes. Locks remain until terminal evidence arrives. A launch still unresolved after 15 minutes stays locked and raises a function error. Check the ECS launch history and DLQ before recovery. For larger workloads replace the scan with an index and isolate each tenant.
 
-### QA handoff and SCRUM-15
+### QA planning handoff
 
-QA returns one decision per acceptance criterion and applicable test level. The worker derives the report's `blockers` list from the rationale of each `blocked` row. This keeps the stored report format stable and prevents an independent list of coverage gaps from blocking Automation.
+Each plan maps numbered criteria to applicable test levels and Given/When/Then cases. The internal journal retains the existing handoff vocabulary so historical coverage reports remain readable. The QA Jira comment labels new rows as planned.
 
-| QA result | Action |
+| Planner result | Action |
 | --- | --- |
-| Implemented behavior with missing or partial tests | Send only the missing rows to Automation. |
-| All applicable rows covered | Complete QA without launching Automation. |
-| Ambiguous requirements, unimplemented behavior or insufficient evidence | Block the handoff, including any other missing rows. |
+| A complete plan of testable expectations | Send the planned cases to Test Author at the selected revision. |
+| Undefined outcomes, missing acceptance criteria or an incomplete mapping | Hold the handoff and surface questions in Jira. |
+| Test Author cannot implement the cases through the supplied interfaces | Save the blocker and post a Jira comment when feedback is enabled. |
 
-Historical reports with explicit blockers still stop the workflow. SCRUM-15 exposed this issue when QA listed the absence of a literal punctuation test as both a gap and a blocker. The regression suite uses a deterministic SDK model and exercises the AWS decision logic. It does not measure live model accuracy.
-
-After deploying the reviewed worker, confirm the selected snapshot and launch credits. To repeat the pilot, use a fresh human transition into QA AUTOMATION for the authorized Story. Replaying the old transition is deduplicated. Confirm the new QA report, then check for an Automation report only if QA identified actionable gaps. A proposal still needs isolated test execution and review.
+The human transition into QA AUTOMATION is the QA trigger. Product uses the `ai-ready` label as a readiness signal. Resetting the same webhook delivery does not start another job. Review and run the proposed tests before merging.
 
 ## Operator inputs for phase 6B
 
 | Setting | Purpose |
 | --- | --- |
 | `PilotIssue` | Defaults to `OFF`. Set an exact SCRUM key for a single-Story pilot. Intake returns 503 when this setting and both label modes are `OFF`. |
-| `RefinementByLabel` | Defaults to `OFF`. Set to `ON` to run Product for eligible Story creations across SCRUM without selecting each key in AWS. |
+| `RefinementByLabel` | Defaults to `OFF`. Set to `ON` to run Product for eligible Story creations and requirements edits across SCRUM without selecting each key in AWS. |
 | `QaByLabel` | Defaults to `OFF`. Set to `ON` to run QA for eligible SCRUM Stories with `agent-pilot` after a human transition into QA AUTOMATION. Test Author and proposal publication use the Story key from the admitted QA job. |
 | `BotIds` | Three distinct Jira account IDs separated by commas. |
-| `Revision` and `SnapshotHash` | Trusted 40-character Git SHA and SHA-256 digest of its reviewed source snapshot. Both are required for QA. |
+| `Revision` and `SnapshotHash` | Trusted 40-character Git SHA and SHA-256 digest of its reviewed source snapshot. Both bind the plan and proposal to the target revision. Test Author reads the snapshot. |
 | `Model` | Defaults to `gpt-5.4-mini`. Confirm availability and spending authority before enabling. |
 | `LaunchLimit` | Nine admitted agent launches per journal by default, configurable from 1 to 150. Failed launches consume credit. The meter has no automatic reset. |
 | Secrets Manager | Provision `daymark/jira-webhook` and `daymark/openai` as separate raw secret strings in the selected account and region. Only secret names appear in CDK. |
@@ -102,7 +100,7 @@ Agent task failures emit one structured `daymark.worker.failed` event in the rol
 Before increasing `LaunchLimit`, check the pending journal entries, the work queue and the dispatch failure queue. Raising the limit can release waiting work. If the intended job is in the failure queue, verify the Story, pinned snapshot and job ID before replaying only that job with its original Story group. Do not redrive the entire queue to retry a single Story.
 
 - The VPC has two public subnets, no NAT gateway, no inbound rules on the task security group and outbound TCP 443. Each running task uses a public IPv4 address for outbound connectivity. This permits HTTPS to arbitrary destinations. Review egress controls before using sensitive repositories.
-- S3 blocks public access, requires TLS and uses server-side encryption. Tasks can read their own role's input prefix and write their own report prefix. Only QA and Automation can read snapshots. Model credentials are injected by the ECS execution roles. The dispatcher can pass only the six agent task and execution roles. It cannot launch the demo.
+- S3 blocks public access, requires TLS and uses server-side encryption. Tasks can read their own role's input prefix and write their own report prefix. Test Author reads the snapshot. The Planner model receives Jira material only. Model credentials are injected by the ECS execution roles. The dispatcher can pass only the six agent task and execution roles. It cannot launch the demo.
 - CloudWatch keeps logs for 14 days. Eight alarms cover Lambda errors and DLQ depth. Notification routing is pending. SQS uses managed encryption. Work expires after four days and DLQ entries after 14 days. The DynamoDB journal uses AWS-managed encryption. Receipts and terminal jobs expire after 30 days. S3 objects expire after 30 days. Stack deletion retains the bucket and table with their expiry policies, including unresolved jobs and locks until manual recovery. It removes the dashboard, stack log groups and queues. Account bootstrap assets and external secrets require separate cleanup.
 - Pause Jira first, set `PilotIssue=OFF`, `RefinementByLabel=OFF` and `QaByLabel=OFF`, then drain or disable queued work. The intake switches leave admitted jobs intact. Verify task status and lock ownership before redriving dispatch failures. For stream failures inspect the failed record metadata and pending journal entries before requeuing the original job ID under its Story group. Keep the previous assembly, parameter values and images for rollback.
 - Jira feedback and GitHub publication use dedicated bot identities and separate opt-in switches. Review the generated PR and its test evidence before merge, and move the Story to Done manually.
@@ -150,9 +148,9 @@ npm run pilot:review -- --issue "$ISSUE" --product --reply "$JIRA_COMMENT_ID" --
 npm run pilot:review -- --issue "$ISSUE" --qa "$QA_JOB_ID" --qa-comment --publish
 ```
 
-- Refinement updates the description only while the Story matches the verified input and remains in To Do. The bot comments with numbered open questions or confirms that it has none.
-- The reply command is an explicit model invocation. Use a human comment on the same Story that answers the published questions. Rebuild the local model image before using it. The command verifies the original refinement and rechecks the reply before updating the description. A completed reply is deduplicated. Additional refinement rounds require fresh evidence because the command is bound to the original refined description.
-- QA publishes coverage and blockers through the QA bot. It accepts completed and blocked QA reports independently of any Automation job or pull request.
+- Story Reviewer publishes its verdict, blocking questions and optional improvements while the Story still matches the input. It only manages the `ai-ready` label and leaves the authored fields to Product.
+- The reply command is an explicit model invocation. Use a human comment on the same Story that answers the published questions. Rebuild the local model image before using it. The command checks the existing review and rechecks the reply before publishing a new readiness verdict. A completed reply is deduplicated. Older refinement reports remain available as evidence.
+- QA Planner publishes proposed scenarios and blockers through the QA bot. It accepts completed and blocked QA reports independently of any Automation job or pull request.
 
 Test author comments link to the reviewed test proposal PR, analyzed GitHub revision and report objects. Refinement and QA comments use Jira sections, lists and named links. S3 links open the console and require the reader's existing AWS permissions. Report storage stays private.
 
@@ -160,9 +158,9 @@ The publisher pushes only a dedicated branch for the selected Story and job, the
 
 ### Publish agent progress and reports from AWS
 
-The Jira Feedback Lambda listens for completed Product jobs and for queued, running and terminal QA jobs in DynamoDB Streams. On QA admission to the journal it posts **QA queued**. When the task launches, it updates that comment to **QA in progress**. When the job finishes, it edits the same bot-owned comment with verified coverage, blockers, or a failed-run notice. If processing has already moved past an earlier status, the next current event supplies the comment. The stable marker lets retries reuse the same comment and prevents a late progress event from replacing a terminal result.
+The Jira Feedback Lambda listens for completed Product jobs and for queued, running and terminal QA jobs in DynamoDB Streams. On QA admission to the journal it posts **QA queued**. When the task launches, it updates that comment to **QA in progress**. When the job finishes, it edits the same bot-owned comment with the plan, blockers, or a failed-run notice. If processing has already moved past an earlier status, the next current event supplies the comment. The stable marker lets retries reuse the same comment and prevents a late progress event from replacing a terminal result.
 
-The Lambda checks the Story against the enabled pilot scope, retrieves the current journal record, and reads S3 only for a completed or blocked report. It has no GitHub credentials or model key. QA events for other keys or a different snapshot are skipped. Grant the QA bot the Jira **Edit own comments** permission to update its progress comment.
+The Lambda checks the Story against the enabled pilot scope, retrieves the current journal record, and reads S3 only for a completed or blocked report. It has no GitHub credentials or model key. QA events for other keys or a different snapshot are skipped. Grant the QA bot **Edit own comments** and the Story Reviewer **Edit issues** to manage `ai-ready`.
 
 Deploy with `JiraFeedback=OFF` initially. To enable the pilot, provision these two separate Secrets Manager secrets in the stack region. Each secret stores a JSON object with the bot's `email` and `token`. Apply all three project tags. Populate credentials through the AWS console or an approved secret input tool.
 
@@ -176,14 +174,14 @@ Confirm `BotIds` lists Refinement, QA and Test Author in that order. The Lambda 
 ### Run a label-based demo
 
 1. Deploy `PilotIssue=OFF`, `RefinementByLabel=ON`, `QaByLabel=ON` and `JiraFeedback=ON`. Set `AutoPublish=ON` for automatic PRs once GitHub publication is configured. Pin a reviewed snapshot and confirm that the shared launch meter has capacity for the three agents.
-2. Enable Jira's **Issue created** and **Issue updated** webhook events. Create a **Story** in **SCRUM** with status **To Do** and add `agent-pilot` in the creation form. A Story with `foundation` is ineligible. Refinement runs on creation and can update the description and post questions.
-3. Confirm the acceptance criteria and move the Story through **In Progress** into **QA AUTOMATION**. QA uses the key in the signed Jira event and the stack's selected snapshot. When QA identifies an actionable coverage gap, Test Author uses that same Story and snapshot.
+2. Enable Jira's **Issue created** and **Issue updated** webhook events. Create a **Story** in **SCRUM** with status **To Do** and add `agent-pilot` in the creation form. A Story with `foundation` is ineligible. Write numbered acceptance criteria as Product. Story Reviewer runs on creation and on human edits to summary or description while the Story is in To Do. It posts findings and manages the `ai-ready` label.
+3. Confirm the acceptance criteria and move the Story through **In Progress** into **QA AUTOMATION**. The human transition starts QA Planner. It receives Jira context and plans from requirements. When the plan is actionable, Test Author writes the proposed tests at the stack's selected revision.
 
-Reuse the same stack settings for subsequent Stories. Refresh the reviewed snapshot when you want QA to analyze a newer revision. Automatic proposal publication requires the selected revision to match GitHub `main`. Keep `QaByLabel=OFF` for a Refinement-only demo with `PilotIssue=OFF`.
+Reuse the same stack settings for subsequent Stories. Refresh the reviewed snapshot when you want Test Author to target a newer revision. Keep the selected revision aligned with GitHub `main` for the demo. Keep `QaByLabel=OFF` for a Refinement-only demo with `PilotIssue=OFF`.
 
-Use the shared stream failure queue to inspect publication failures. Check whether the comment marker already exists and the Story still matches the job before retrying. The Product description update is recoverable when the expected description was already written. The two imported Jira secrets are external to CloudFormation and require independent cleanup.
+Use the shared stream failure queue to inspect publication failures. Check whether the comment marker already exists and the Story still matches the job before retrying. Retrying a Story review reconciles the readiness label and reuses its comment marker. The two imported Jira secrets are external to CloudFormation and require independent cleanup.
 
-Human replies still use the explicit comment-ID command. Connecting signed comment events will need to correlate a reply with the active refinement, verify the human author, deduplicate deliveries and limit model invocations.
+Fargate loads up to 30 recent comments and six linked tickets in SCRUM using the relevant Jira bot. It includes small Jira-hosted text attachments such as Mermaid or PlantUML. Images, external links and unavailable attachment contents require human follow-up. A standalone human comment does not trigger another agent run. Human replies can be included through the explicit comment-ID command. Connecting signed comment events will need to correlate a reply with the active refinement, verify the human author, deduplicate deliveries and limit model invocations.
 
 ### Publish test proposals directly
 

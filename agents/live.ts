@@ -120,9 +120,9 @@ async function live() {
     return {
       story: jira.story,
       comment: (_, role, message) => note(role, message),
-      refine: async (_, description) => {
-        await once(sql, run, "description", async () => {
-          await jira.refine(description);
+      ready: async (_, ready) => {
+        await once(sql, run, "readiness", async () => {
+          await jira.ready(ready);
           return true;
         });
       },
@@ -141,11 +141,11 @@ async function live() {
         );
       },
       agent: async (job) => {
-        const stage = job.role === "product" ? "product-v2" : job.role;
+        const stage = job.role === "product" ? "story-review" : job.role;
         const call = await once(sql, run, "model-" + stage, async () => {
           const start = Date.now();
-          let input = job;
-          if (job.role === "qa") {
+          let input: typeof job = job.role === "qa" ? { ...job, level: "unit" } : job;
+          if (job.role === "qa" && job.purpose === "coverage") {
             const probe = await titleProbe(job.revision);
             save("mutation-before", probe);
             if (probe.exitCode !== 0 || probe.tests.some((t) => t.status !== "passed"))
@@ -164,7 +164,7 @@ async function live() {
             model === "gpt-5.4-mini"
               ? (response.usage.inputTokens * 0.75 + response.usage.outputTokens * 4.5) / 1_000_000
               : null;
-          return { ...response, durationMs: Date.now() - start, model, estimatedUncachedUSD };
+          return { ...response, storyDescription: job.story.description, durationMs: Date.now() - start, model, estimatedUncachedUSD };
         });
         save(stage, {
           usage: call.usage,
@@ -250,10 +250,13 @@ async function live() {
   }
   const [product] =
     await sql`select state from pilot_runs where mode='live' and issue=${issue} and action='created'`;
-  if (product?.state !== "refined") throw Error("Refinement must complete before handoff");
-  const [refinement] = await sql`select value from pilot_effects e join pilot_runs r using(run_id)
-    where r.mode='live' and r.issue=${issue} and e.name='model-product-v2'`;
-  if (!refinement || refinement.value.data.result.questions.length)
+  if (product?.state !== "refined") throw Error("Story review must complete before handoff");
+  const [review] = await sql`select e.value->'data'->'result' as result
+    from pilot_effects e join pilot_runs r using(run_id) where r.mode='live' and r.issue=${issue}
+    and e.name in ('model-story-review','model-product-v2')
+    order by (e.name='model-story-review') desc limit 1`;
+  const result = review?.result;
+  if (!result || (result.verdict ? result.verdict !== "ready" || result.blockers.length : result.questions.length))
     throw Error("Resolve open product questions before QA");
   // The authorized operator hands off existing code. No synthetic bot event is treated as a human change.
   const [existing] =

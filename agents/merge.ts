@@ -16,7 +16,7 @@ const remote = "https://github.com/" + repo + ".git";
 
 async function verifyMerge() {
   const reviews = await sql`select r.run_id,p.value->>'data' as url,b.value->>'data' as head,
-      qa.value->'data'->'result' as analysis from pilot_runs r
+      qa.value->'data'->'result' as analysis, qa.value->'data'->>'storyDescription' as description from pilot_runs r
     join pilot_effects p on p.run_id=r.run_id and p.name='pr'
     join pilot_effects b on b.run_id=r.run_id and b.name='branch'
     join pilot_effects qa on qa.run_id=r.run_id and qa.name='model-qa'
@@ -31,7 +31,7 @@ async function verifyMerge() {
   const [product] = await sql`select e.value->'data'->'result'->>'description' as description
     from pilot_runs r join pilot_effects e using(run_id)
     where r.issue=${issue} and r.mode='live' and r.state='refined' and e.name='model-product-v2'`;
-  const description = z.string().min(1).parse(product?.description);
+  const description = z.string().min(1).parse(review.description ?? product?.description);
   const readPR = () =>
     JSON.parse(
       execFileSync("gh", ["api", "repos/" + repo + "/pulls/" + number], {
@@ -90,7 +90,7 @@ async function verifyMerge() {
       return {
         story: jira.story,
         snapshot,
-        refine: deny,
+        ready: deny,
         branch: deny,
         pullRequest: deny,
         agent: async (job) => {

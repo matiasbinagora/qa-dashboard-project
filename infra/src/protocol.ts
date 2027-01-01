@@ -5,7 +5,8 @@ import {
   key,
   matrix,
   proposal,
-  refinement,
+  productReport,
+  blockedProposal,
   sha,
   storySchema,
 } from "../../agents/contracts";
@@ -25,6 +26,7 @@ export const work = z.object({
   revision: sha.optional(),
   snapshotHash: hash.optional(),
   gaps: matrix.shape.rows.optional(),
+  reviewChange: z.string().regex(/^review-[0-9]{1,32}$/).optional(),
 });
 export type Work = z.infer<typeof work>;
 export type Job = Work & {
@@ -72,7 +74,7 @@ export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undef
       .map((id) => id.trim())
       .filter(Boolean) ?? [];
   if (new Set(bots).size !== 3 || bots.length !== 3) throw Error("Configure all three bot identities");
-  const { job } = classify(data, bots);
+  const { job } = classify(data, bots, true);
   if (!job) return;
   const role = job.action === "created" ? "product" : "qa";
   if (!pilotAllows(job.issue, role, config)) return;
@@ -107,6 +109,7 @@ export function eventJob(data: unknown, config: NodeJS.ProcessEnv): Work | undef
     issue: job.issue,
     role,
     story,
+    ...(job.change.startsWith("review-") ? { reviewChange: job.change } : {}),
     ...(role === "qa"
       ? { revision: sha.parse(config.REVISION), snapshotHash: hash.parse(config.SNAPSHOT_HASH) }
       : {}),
@@ -129,8 +132,11 @@ export function assess(job: Job, body: string) {
       }),
     })
     .parse(JSON.parse(body));
-  if (job.role === "product") refinement.parse(report.result);
-  if (job.role === "automation") proposal.extend({ files: proposal.shape.files.min(1) }).parse(report.result);
+  if (job.role === "product") productReport.parse(report.result);
+  if (job.role === "automation") {
+    if (blockedProposal.safeParse(report.result).success) return { state: "blocked" } as const;
+    proposal.extend({ files: proposal.shape.files.min(1) }).parse(report.result);
+  }
   if (job.role === "qa") {
     const { rows, blockers } = matrix.parse(report.result);
     if (

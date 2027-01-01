@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { readStoryContext } from "../../agents/jira";
 import type { APIGatewayProxyEventV2, DynamoDBStreamEvent, SQSEvent } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
@@ -48,6 +50,29 @@ const newItem = (item: object) => ({
     ConditionExpression: "attribute_not_exists(id)",
   },
 });
+const jiraCredential = z.strictObject({ email: z.email(), token: z.string().min(1) });
+
+async function withJiraContext(job: Work) {
+  if (job.role === "automation") return job;
+  const secret = job.role === "product" ? env.REFINEMENT_SECRET : env.QA_SECRET;
+  if (!secret) return job;
+  try {
+    const value = await secrets.send(new GetSecretValueCommand({ SecretId: secret }));
+    const botIds = env.BOT_IDS?.split(",").map(id => id.trim());
+    const accountId = z.string().min(1).parse(botIds?.[job.role === "product" ? 0 : 1]);
+    const story = await readStoryContext(job.story, {
+      ...jiraCredential.parse(JSON.parse(value.SecretString ?? "")), role: job.role, accountId,
+    }, botIds);
+    return { ...job, story };
+  } catch {
+    console.warn("Jira context unavailable", job.issue, job.role);
+    return { ...job, story: {
+      ...job.story,
+      references: [{ reference: "Jira comments and links", evidence: "Content unavailable for this review." }],
+    } };
+  }
+}
+
 const pending = (job: Work, qaJobId?: string) =>
   newItem({ ...job, ...(qaJobId ? { qaJobId } : {}), state: "pending", created: now() });
 async function read(id: string) {
@@ -73,12 +98,13 @@ export async function ingress(event: Pick<APIGatewayProxyEventV2, "body" | "head
   const job = eventJob(data, env);
   if (!job) return { statusCode: 204 };
   const id = "receipt/" + digest(delivery);
+  const enriched = await withJiraContext(job);
   try {
     await db.send(
       new TransactWriteCommand({
         TransactItems: [
           newItem({ id, job: job.id, payloadHash: digest(raw), expires: expires() }),
-          pending(job),
+          pending(enriched),
         ],
       }),
     );

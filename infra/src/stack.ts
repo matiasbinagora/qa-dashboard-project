@@ -160,7 +160,7 @@ export class Pilot extends Stack {
       access("s3:GetObject", "inputs/" + role + "/*");
       access("s3:PutObject", "reports/" + role + "/*");
       access("s3:PutObjectTagging", "reports/" + role + "/*");
-      if (role !== "product") access("s3:GetObject", "snapshots/*");
+      if (role === "automation") access("s3:GetObject", "snapshots/*");
       return task;
     });
     const demo = new ecs.FargateTaskDefinition(this, "Demo", { cpu: 512, memoryLimitMiB: 2048 });
@@ -215,6 +215,8 @@ export class Pilot extends Stack {
       alarm(name + "Errors", handler.metricErrors({ statistic: "Sum" }));
       return handler;
     };
+    const refinementBot = secrets.Secret.fromSecretNameV2(this, "JiraRefinementBot", "daymark/jira-refinement");
+    const qaBot = secrets.Secret.fromSecretNameV2(this, "JiraQaBot", "daymark/jira-qa");
     const ingress = fn(
       "ingress",
       {
@@ -226,10 +228,13 @@ export class Pilot extends Stack {
         REVISION: revision,
         SNAPSHOT_HASH: snapshotHash,
         WEBHOOK_SECRET: webhook.secretName,
+        REFINEMENT_SECRET: refinementBot.secretArn, QA_SECRET: qaBot.secretArn,
       },
       2,
     );
     webhook.grantRead(ingress);
+    refinementBot.grantRead(ingress);
+    qaBot.grantRead(ingress);
     table.grant(ingress, "dynamodb:GetItem", "dynamodb:PutItem");
     const http = new api.HttpApi(this, "Jira");
     const path = "/api/jira/webhook";
@@ -258,8 +263,6 @@ export class Pilot extends Stack {
       }),
     );
     const common = { TABLE: table.tableName, CLUSTER: cluster.clusterArn, BUCKET: bucket.bucketName };
-    const refinementBot = secrets.Secret.fromSecretNameV2(this, "JiraRefinementBot", "daymark/jira-refinement");
-    const qaBot = secrets.Secret.fromSecretNameV2(this, "JiraQaBot", "daymark/jira-qa");
     const publisher = fn("jiraFeedback", {
       TABLE: table.tableName, BUCKET: bucket.bucketName, ISSUE: issue, BOT_IDS: bots,
       REFINEMENT_BY_LABEL: refinementByLabel, QA_BY_LABEL: qaByLabel,
@@ -312,7 +315,7 @@ export class Pilot extends Stack {
       onFailure: new sources.SqsDlq(failures),
       filters: [lambda.FilterCriteria.filter({
         eventName: ["MODIFY"],
-        dynamodb: { NewImage: { role: { S: ["automation"] }, state: { S: ["completed"] } } },
+        dynamodb: { NewImage: { role: { S: ["automation"] }, state: { S: ["completed", "blocked"] } } },
       })],
     }));
 

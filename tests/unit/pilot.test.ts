@@ -1,9 +1,8 @@
 import { expect, test } from "vitest";
 import { classify } from "../../lib/pilot";
-import { renderDraft } from "../../agents/contracts";
 import { criteria } from "../../agents/jira";
 import { execute } from "../../agents/roles";
-import { answers, example, fixtureModel } from "../../agents/fixtures";
+import { answers, example, fixtureAnswer, fixtureModel } from "../../agents/fixtures";
 
 const actor = { accountId: "human" };
 const bot = "bot-account";
@@ -72,21 +71,35 @@ test("[SCRUM-14] capture usage separately from structured role results", async (
     undefined,
     (value) => usage.push(value),
   );
-  expect(result).toEqual(renderDraft(answers.product));
+  expect(result).toEqual(answers.product);
   expect(usage).toEqual([{ inputTokens: 0, outputTokens: 0 }]);
 });
 
-test("[SCRUM-14] render numbered criteria from separate clauses, rejecting incomplete drafts", () => {
-  expect(() => renderDraft({ description: "No acceptance criteria", questions: [] })).toThrow();
-  expect(() => renderDraft({ ...answers.product, criteria: [] })).toThrow();
-  const draft = renderDraft({
-    ...answers.product,
-    criteria: [...answers.product.criteria, { given: "a task", when: "I search", then: "it matches" }],
+test("[SCRUM-14] a Story Reviewer cannot mark a Story without criteria ready", async () => {
+  const result = await execute({ role: "product", story: { ...example, status: "To Do", criteria: [] } },
+    fixtureModel(answers.product));
+  expect(result).toMatchObject({ verdict: "needs-work", blockers: [expect.stringContaining("acceptance criteria")] });
+  expect(result).not.toHaveProperty("description");
+});
+
+test("[SCRUM-14] the Planner sees Jira context without source or mutation evidence", async () => {
+  const input = {
+    role: "qa", story: example, revision: "a".repeat(40), files: { "app/page.tsx": "product sentinel" },
+    mutationEvidence: "mutation sentinel",
+  } as const;
+  const model = fixtureModel(fixtureAnswer(input));
+  const payloads: string[] = [];
+  const result = await execute(input, {
+    ...model,
+    getResponse: async (request) => {
+      payloads.push(JSON.stringify(request.input));
+      return model.getResponse(request);
+    },
   });
-  expect(criteria(draft.description)).toEqual([
-    ...example.criteria,
-    "Given a task, when I search, then it matches",
-  ]);
+  expect(payloads).toHaveLength(1);
+  expect(payloads[0]).toContain(example.comments[0]);
+  expect(payloads[0]).not.toMatch(/product sentinel|mutation sentinel/);
+  expect(result).toMatchObject({ mode: "plan", rows: [{ status: "missing", cases: [expect.any(Object)] }] });
 });
 
 test("[SCRUM-14] reject rows outside an explicit unit scope while retaining in-scope blockers", async () => {
@@ -94,6 +107,7 @@ test("[SCRUM-14] reject rows outside an explicit unit scope while retaining in-s
     role: "qa",
     story: example,
     level: "unit",
+    purpose: "coverage",
     revision: "a".repeat(40),
     files: {},
   } as const;
