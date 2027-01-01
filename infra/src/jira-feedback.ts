@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { assertScope, key, matrix, refinement, sha } from "../../agents/contracts";
+import { assertScope, key, matrix, productReport, storyReview, sha, type StoryReview } from "../../agents/contracts";
 import { reviewJira, type ScopedJiraBot } from "../../agents/jira";
 import { dockerAgent } from "../../agents/runtime";
 import type { ArtifactLink, BotComment } from "../../agents/jira-format";
@@ -16,8 +16,8 @@ const qaReportMarker = (id: string) => "Daymark qa report " + id;
 
 const qaNotices = {
   pending: { phase: "queued", title: "QA queued", detail: "The QA review is waiting for a launch." },
-  running: { phase: "running", title: "QA in progress", detail: "The QA task has been launched to review the Story and its test coverage." },
-  failed: { phase: "finished", title: "QA review failed", detail: "The run ended without a verified coverage report." },
+  running: { phase: "running", title: "QA in progress", detail: "The QA Planner is preparing test scenarios from the Story." },
+  failed: { phase: "finished", title: "QA review failed", detail: "The run ended without a test plan." },
 } as const;
 
 export async function syncQaNotice(
@@ -62,18 +62,25 @@ export function jiraReport(
   const marker = role === "qa" ? qaReportMarker(job.id) : "Daymark product report " + job.id;
   const story = job.story;
   if (role === "product") {
-    if (job.id !== digest(issue + "/created") || job.revision || job.snapshotHash)
-      throw Error("Expected the refinement creation job");
-    return { role, story, marker, draft: refinement.parse(result) } as const;
+    if (job.id !== digest(issue + "/" + (job.reviewChange ?? "created")) || job.revision || job.snapshotHash)
+      throw Error("Expected a Story Reviewer job");
+    return { role, story, marker, review: productReport.parse(result) } as const;
   }
   const report = matrix.parse(result);
-  const lines = report.rows.map(r =>
-    "AC" + r.criterion + " · " + r.suite + " · " + r.status + " — " + r.rationale);
+  const lines = report.rows.flatMap(row => {
+    const status = report.mode === "plan" && row.status === "missing" ? "planned" : row.status;
+    const line = "AC" + row.criterion + " · " + row.suite + " · " + status + " — " +
+      (report.mode === "plan" ? row.scenario + ". " : "") + row.rationale;
+    return [line, ...(row.cases ?? []).map(test =>
+      "Given " + test.given + ", when " + test.when + ", then " + test.then)];
+  });
   const revision = sha.parse(job.revision);
   const message: BotComment = {
-    title: state === "blocked" ? "QA review blocked" : "QA coverage review",
+    title: report.mode === "plan"
+      ? (state === "blocked" ? "QA test plan needs clarification" : "QA test plan")
+      : (state === "blocked" ? "QA review blocked" : "QA coverage review"),
     sections: [
-      { heading: "Acceptance criteria and coverage", items: lines },
+      { heading: report.mode === "plan" ? "Planned scenarios" : "Acceptance criteria and coverage", items: lines },
       { heading: "Blockers", items: report.blockers },
     ],
     links: [revisionLink(revision)],
@@ -81,11 +88,16 @@ export function jiraReport(
   return { role, story, marker, message, state } as const;
 }
 
-function questions(draft: z.infer<typeof refinement>, links: ArtifactLink[], replied = false): BotComment {
-  const title = replied ? "Refinement updated after your reply." : "Story refinement published.";
-  return draft.questions.length
-    ? { title, sections: [{ heading: "Open questions", items: draft.questions, ordered: true }], links }
-    : { title, sections: [{ items: ["There are no open questions."] }], links };
+function reviewComment(review: StoryReview, links: ArtifactLink[]): BotComment {
+  return {
+    title: review.verdict === "ready" ? "Story review: Ready" : "Story review: Needs work",
+    sections: [
+      { items: [review.rationale] },
+      { heading: "Blocking questions", items: review.blockers, ordered: true },
+      { heading: "Optional improvements", items: review.suggestions },
+    ],
+    links,
+  };
 }
 
 export async function syncReport(
@@ -103,31 +115,30 @@ export async function syncReport(
   if (report.role === "qa") {
     const jira = await reviewJira(report.story, "qa", options.bot);
     await jira.qaComment({...report.message, links: [...report.message.links ?? [], ...artifacts]}, report.marker, "finished");
-  } else if (options.reply) {
-    if (options.bot) throw Error("Replies require an explicit operator");
-    const jira = await reviewJira({ ...report.story, description: report.draft.description }, "product");
-    const marker = report.marker + " reply " + options.reply;
-    if (await jira.posted(marker)) return { issue, role, state: "published" };
-    if (!report.draft.questions.length || !(await jira.posted(report.marker)) || !(await jira.current()))
-      throw Error("Expected the current refinement and its published questions");
-    const answer = await jira.reply(options.reply);
-    const next = refinement.parse(await dockerAgent({
-      role: "product",
-      story: {
-        ...report.story,
-        description: report.draft.description,
-        comments: ["Previous questions\n" + report.draft.questions.join("\n"), "Human reply\n" + answer.text],
-      },
-    }));
-    await jira.refine(next.description, questions(next, [...artifacts, replyLink(issue, options.reply)], true), marker, async () => {
-      if (!(await options.current())) throw Error("Pilot target changed");
-      const latest = await jira.reply(options.reply!);
-      if (latest.updated !== answer.updated || latest.text !== answer.text)
-        throw Error("Reply changed during refinement");
-    });
   } else {
+    if (!("verdict" in report.review)) throw Error("Historical refinement reports are read-only");
+    if (options.reply && options.bot) throw Error("Replies require an explicit operator");
     const jira = await reviewJira(report.story, "product", options.bot);
-    await jira.refine(report.draft.description, questions(report.draft, artifacts), report.marker);
+    const marker = options.reply ? report.marker + " reply " + options.reply : report.marker;
+    if (await jira.posted(marker)) return { issue, role, state: "published" };
+    let review = report.review;
+    if (options.reply) {
+      if (!(await jira.posted(report.marker)) || !(await jira.current()))
+        throw Error("Expected the current Story and its published review");
+      const answer = await jira.reply(options.reply);
+      review = storyReview.parse(await dockerAgent({
+        role: "product",
+        story: { ...report.story, comments: [
+          ...report.story.comments, ...review.blockers, "Human reply: " + answer.text,
+        ] },
+      }));
+      const latest = await jira.reply(options.reply);
+      if (latest.updated !== answer.updated || latest.text !== answer.text || !(await options.current()))
+        throw Error("Review inputs changed");
+      artifacts.push(replyLink(issue, options.reply));
+    }
+    const ready = review.verdict === "ready" && !review.blockers.length && !!report.story.criteria.length;
+    await jira.publishStoryReview(ready, reviewComment({ ...review, verdict: ready ? "ready" : "needs-work" }, artifacts), marker);
   }
   return { issue, role, state: "published" };
 }

@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const labels = { product: "Refinement", qa: "QA Discovery", automation: "Test Author" };
+const labels = { product: "Story Reviewer", qa: "QA Planner", automation: "Test Author" };
 const outcomes = ["completed", "blocked", "failed"];
 const states = { admitted: "Admitted", completed: "Completed", blocked: "Blocked", failed: "Failed", unknown: "Unknown" };
 const time = new Intl.DateTimeFormat("en", { dateStyle: "short", timeStyle: "medium" });

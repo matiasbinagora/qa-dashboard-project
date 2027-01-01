@@ -43,13 +43,10 @@ const job = {
   ...(role === "automation" ? { gaps: [gap] } : {}),
 };
 const answers = {
-  product: {
-    description: "Search tasks by title.",
-    questions: [],
-    criteria: [{ given: "a matching title", when: "I search", then: "I see the task" }],
-  },
-  qa: { rows: [gap] },
+  product: { verdict: "ready", rationale: "Requirements are explicit.", blockers: [], suggestions: [] },
+  qa: { rows: [{ ...gap, status: "planned", cases: [{ given: "a matching title", when: "I search", then: "I see the task" }] }] },
   automation: {
+    blockers: [],
     files: [
       {
         path: "tests/unit/SCRUM-99-ac1.test.ts",
@@ -62,7 +59,7 @@ const answers = {
 };
 assert.ok(Object.hasOwn(answers, role));
 if (invalidCoverage) {
-  answers.qa.rows = [{ ...gap, status: "covered", scenario: "private fixture text" }];
+  answers.qa.rows = [{ ...answers.qa.rows[0], criterion: 2, scenario: "private fixture text" }];
 }
 let reported = false;
 const server = createServer(async (req, res) => {
@@ -76,7 +73,7 @@ const server = createServer(async (req, res) => {
   };
   if (path === "/task") return send({ TaskARN: taskArn });
   if (path === "/fixture/inputs/" + role + "/" + id + ".json") return send(job);
-  if (path === "/fixture/snapshots/" + revision + ".json" && role !== "product")
+  if (path === "/fixture/snapshots/" + revision + ".json" && role === "automation")
     return send(JSON.parse(snapshot));
   if (path === "/v1/responses")
     return send({
@@ -110,9 +107,11 @@ const server = createServer(async (req, res) => {
     assert.equal(report.taskArn, taskArn);
     assert.equal(report.role, role);
     assert.equal(report.usage.inputTokens, 12);
-    if (role === "product") assert.match(report.result.description, /AC1: Given/);
-    else if (role === "qa") assert.deepEqual(report.result, { ...answers.qa, blockers: [] });
-    else assert.deepEqual(report.result, answers[role]);
+    if (role === "product") assert.deepEqual(report.result, answers.product);
+    else if (role === "qa") assert.deepEqual(report.result, {
+      mode: "plan", rows: answers.qa.rows.map(row => ({ ...row, status: "missing" })), blockers: [],
+    });
+    else assert.deepEqual(report.result, { files: answers.automation.files });
     reported = true;
     console.log(role + " report verified");
     return res.end();

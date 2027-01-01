@@ -85,9 +85,9 @@ Open [the dashboard](http://127.0.0.1:4174). It shows the pilot issue, pinned re
 
 The board flow is **To Do → In Progress → QA AUTOMATION → Done**. Keep the handoffs visible in Jira.
 
-1. Create an eligible Story in **To Do** with `agent-pilot`. When label-based refinement is enabled, Refinement can expand the description and post questions or link its report.
-2. Confirm the acceptance criteria and move the Story through **In Progress** into **QA AUTOMATION**. With [`QaByLabel=ON`](infra/README.md#run-a-label-based-demo), the human transition starts QA Discovery for any eligible Story using the stack's pinned source snapshot. In single-Story mode, the operator selects the Jira key first.
-3. Follow the QA comment and report. If QA finds an actionable test gap, Test Author proposes tests and the bot opens a PR directly for human review. The PR lists the proposed scenarios and how to run the tests. An operator can run the separate verification workflow if needed.
+1. Create an eligible Story in **To Do** with `agent-pilot`. Write numbered acceptance criteria as Product. Story Reviewer posts findings and adds `ai-ready` when the Story is ready. Product owns the description and criteria.
+2. Confirm the acceptance criteria and move the Story through **In Progress** into **QA AUTOMATION**. With [`QaByLabel=ON`](infra/README.md#run-a-label-based-demo), the human transition starts QA Planner for any eligible Story. It plans from the Jira requirements without reading the product code. In single-Story mode, the operator selects the Jira key first.
+3. Follow the QA comment and report. If the plan is actionable, Test Author writes the proposed tests at the pinned revision and the bot opens a PR directly for human review. The PR lists the proposed scenarios and how to run the tests. An operator can run the separate verification workflow if needed.
 4. Review the PR and intended test evidence, then move the Story to **Done** in Jira.
 
 [SCRUM-22](https://binagora-matias.atlassian.net/browse/SCRUM-22?focusedCommentId=10076), its [Actions run](https://github.com/matiasbinagora/qa-dashboard-project/actions/runs/52373539379), and [merged PR #27](https://github.com/matiasbinagora/qa-dashboard-project/pull/27) show a complete historical evidence trail. The later [ready-for-review change](https://github.com/matiasbinagora/qa-dashboard-project/pull/28) controls how new test PRs open.
@@ -108,7 +108,7 @@ The receiver validates the Jira signature with `JIRA_WEBHOOK_SECRET` and dedupli
 
 *Select the diagram to open the full-size view. Service icons from the [AWS Architecture Center](https://aws.amazon.com/architecture/icons/).*
 
-The local Daymark app is the system under test. QA Discovery reads a pinned source snapshot, and the AWS publisher opens the test proposal as a GitHub PR. Use the [AWS runbook](infra/README.md) for the detailed event flow, permissions, recovery, and cost estimates.
+The local Daymark app is the system under test. QA Planner uses Jira evidence, Test Author uses the pinned revision and test conventions, and AWS publishes the proposal as a GitHub PR. Use the [AWS runbook](infra/README.md) for the detailed event flow, permissions, recovery, and cost estimates.
 
 ## Verify a clean install
 

@@ -154,6 +154,20 @@ test("label mode admits new To Do Stories for Product and keeps QA on the select
   assert.equal(eventJob(data, labeled)?.role, "qa");
 });
 
+test("[SCRUM-99] human requirement edits rerun the Reviewer and bot label writes do not", () => {
+  const updated = {
+    ...data,
+    issue: { ...data.issue, fields: { ...fields, status: { name: "To Do" } } },
+    changelog: { id: "19", items: [{ field: "description" }] },
+  };
+  const review = eventJob(updated, config);
+  assert.equal(review?.role, "product");
+  assert.equal(review.reviewChange, "review-19");
+  assert.equal(review.id, digest(issue + "/review-19"));
+  assert.equal(eventJob({ ...updated, user: { accountId: "a" } }, config), undefined);
+  assert.equal(eventJob({ ...updated, changelog: { id: "19", items: [{ field: "labels" }] } }, config), undefined);
+});
+
 test("signed label-mode creation is admitted and a repeat delivery reuses its existing job", async (t) => {
   fake(t, secrets, { SecretString: "test" }, { SecretString: "test" });
   const calls = fake(

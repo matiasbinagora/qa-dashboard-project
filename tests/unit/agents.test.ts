@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { answers, example, fixtureModel } from "../../agents/fixtures";
+import { answers, example, fixtureAnswer, fixtureModel } from "../../agents/fixtures";
 import { createRoles, execute } from "../../agents/roles";
 import { handle, type Ports, type Report } from "../../agents/workflow";
 import { parseReport } from "../../agents/checks";
@@ -31,13 +31,13 @@ function setup(covered = false) {
     files[answers.automation.files[0].path] = answers.automation.files[0].source;
   }
   const agent = vi.fn<Ports["agent"]>((input) =>
-    execute(input, fixtureModel(input.role === "qa" ? matrix : answers[input.role])),
+    execute(input, fixtureModel(fixtureAnswer(input, { ...answers, qa: matrix }))),
   );
   const ports: Ports = {
     story: async () => story,
     agent,
     comment: vi.fn(async () => {}),
-    refine: vi.fn(async () => {}),
+    ready: vi.fn(async () => {}),
     snapshot: async () => files,
     branch: vi.fn(async () => head),
     checks: vi.fn(async (sha) => reports(sha)),
@@ -48,15 +48,13 @@ function setup(covered = false) {
   return { story, ports, agent, matrix };
 }
 
-test("[SCRUM-90001] product only refines the authorized Story", async () => {
+test("[SCRUM-90001] product reviews the authorized Story without changing its description", async () => {
   const { story, ports, agent } = setup();
   story.status = "To Do";
   expect(await handle(issue, { type: "created" }, ports)).toBe("refined");
   expect(agent.mock.calls[0][0]).toEqual({ role: "product", story });
-  expect(ports.refine).toHaveBeenCalledWith(
-    issue,
-    answers.product.description + "\nAC1: " + example.criteria[0],
-  );
+  expect(ports.ready).toHaveBeenCalledWith(issue, true);
+  expect(story.description).toBe(example.description);
   expect(ports.comment).toHaveBeenCalledWith(issue, "product", expect.any(String));
   expect(ports.branch).not.toHaveBeenCalled();
   expect(ports.done).not.toHaveBeenCalled();
@@ -92,14 +90,12 @@ test("[SCRUM-90001] ambiguous criteria block test writing", async () => {
   expect(ports.branch).not.toHaveBeenCalled();
 });
 
-test("[SCRUM-90001] QA reads only scoped files and automation opens a review without closing", async () => {
+test("[SCRUM-90001] QA plans without source and automation opens a review without closing", async () => {
   const { ports, agent } = setup();
   expect(await handle(issue, event, ports)).toBe("review");
   expect(agent.mock.calls.map(([r]) => r.role)).toEqual(["qa", "automation"]);
-  expect(agent.mock.calls[0][0]).toMatchObject({
-    revision,
-    files: { "lib/tasks.ts": expect.any(String) },
-  });
+  expect(agent.mock.calls[0][0]).toMatchObject({ revision });
+  expect(agent.mock.calls[0][0]).not.toHaveProperty("files");
   expect(JSON.stringify(agent.mock.calls)).not.toContain("private");
   expect(JSON.stringify(agent.mock.calls)).not.toContain("legacy");
   expect(ports.branch).toHaveBeenCalledWith(issue, revision, answers.automation);
@@ -127,7 +123,8 @@ test("[SCRUM-90001] reject traversal, app edits, overwrites and missing Jira key
 
 test("[SCRUM-90001] existing coverage runs all suites and avoids an empty PR", async () => {
   const { ports, agent } = setup(true);
-  expect(await handle(issue, event, ports)).toBe("done");
+  ports.finalRevision = async () => ({ head: revision, pullRequest: "merged" });
+  expect(await handle(issue, { type: "verify", revision }, ports)).toBe("done");
   expect(agent).toHaveBeenCalledTimes(1);
   expect(ports.pullRequest).not.toHaveBeenCalled();
   expect(ports.done).toHaveBeenCalledWith(issue);
@@ -151,9 +148,9 @@ test("[SCRUM-90001] process success cannot override failing, missing or stale ev
     ports.checks = async () => results;
     ports.finalRevision = async () => ({
       head: reason === "moved" ? head : revision,
-      pullRequest: reason === "unmerged" ? "pending" : "none",
+      pullRequest: reason === "unmerged" ? "pending" : "merged",
     });
-    expect(await handle(issue, event, ports), reason).toBe("blocked");
+    expect(await handle(issue, { type: "verify", revision }, ports), reason).toBe("blocked");
     expect(ports.done).not.toHaveBeenCalled();
   }
 });
@@ -164,7 +161,7 @@ test("[SCRUM-90001] unreadable source and broken check runners leave a blocker",
     ports[port] = async () => {
       throw Error("sensitive diagnostics");
     };
-    expect(await handle(issue, event, ports)).toBe("blocked");
+    expect(await handle(issue, { type: "verify", revision }, ports)).toBe("blocked");
     expect(ports.comment).toHaveBeenLastCalledWith(issue, "qa", expect.stringContaining("blocked"));
     expect(JSON.stringify(vi.mocked(ports.comment).mock.calls)).not.toContain("sensitive diagnostics");
     expect(ports.done).not.toHaveBeenCalled();
@@ -201,11 +198,12 @@ test("[SCRUM-90001] reject omitted criteria, fabricated coverage and extra model
 
 test("[SCRUM-90001] a change to the approved criteria during checks prevents closure", async () => {
   const { story, ports } = setup(true);
+  ports.finalRevision = async () => ({ head: revision, pullRequest: "merged" });
   ports.checks = async (sha) => {
     story.criteria.push("New requirement");
     return reports(sha);
   };
-  expect(await handle(issue, event, ports)).toBe("blocked");
+  expect(await handle(issue, { type: "verify", revision }, ports)).toBe("blocked");
   expect(ports.done).not.toHaveBeenCalled();
 });
 
@@ -235,10 +233,10 @@ test("[SCRUM-90001] preserve edits made during refinement", async () => {
   story.status = "To Do";
   agent.mockImplementationOnce(async () => {
     story.description = "A new decision from the product owner";
-    return { description: answers.product.description, questions: [] };
+    return answers.product;
   });
   expect(await handle(issue, { type: "created" }, ports)).toBe("blocked");
-  expect(ports.refine).not.toHaveBeenCalled();
+  expect(ports.ready).not.toHaveBeenCalled();
   expect(ports.comment).not.toHaveBeenCalled();
 });
 

@@ -14,52 +14,60 @@ export const storySchema = z.object({
   description: z.string(),
   comments: z.array(z.string()),
   criteria: z.array(text),
+  references: z.array(z.object({ reference: text, evidence: text })).optional(),
 });
 export type Story = z.infer<typeof storySchema>;
 export const refinement = z.strictObject({
   description: text,
   questions: z.array(text),
 });
-export const productDraft = refinement.extend({
-  criteria: z.array(z.strictObject({ given: text, when: text, then: text })).min(1),
+export const storyReview = z.strictObject({
+  verdict: z.enum(["ready", "needs-work"]),
+  rationale: text,
+  blockers: z.array(text),
+  suggestions: z.array(text),
 });
-export function renderDraft(input: unknown) {
-  const { description, criteria, questions } = productDraft.parse(input);
-  const lines = criteria.map(({ given, when, then }, index) =>
-    ("AC" + (index + 1) + ": Given " + given + ", when " + when + ", then " + then).replace(/\s+/g, " "),
-  );
-  return refinement.parse({
-    description: [description.trim(), ...lines].join("\n"),
-    questions,
-  });
-}
+export type StoryReview = z.infer<typeof storyReview>;
+export const productReport = z.union([storyReview, refinement]);
+
+const scenarioCase = z.strictObject({ given: text, when: text, then: text });
+const coverageRow = z.strictObject({
+  criterion: z.number().int().positive(),
+  suite,
+  status: z.enum(["covered", "missing", "blocked"]),
+  rationale: text,
+  scenario: text,
+});
 export const matrix = z.strictObject({
   blockers: z.array(text),
-  rows: z.array(
-    z.strictObject({
-      criterion: z.number().int().positive(),
-      suite,
-      status: z.enum(["covered", "missing", "blocked"]),
-      rationale: text,
-      // Exact test title for existing coverage, proposed scenario otherwise.
-      scenario: text,
-    }),
-  ),
+  mode: z.literal("plan").optional(),
+  rows: z.array(coverageRow.extend({ cases: z.array(scenarioCase).optional() })),
 });
 export type Matrix = z.infer<typeof matrix>;
 
-// The trusted dispatcher can narrow analysis to a requested level without skipping regression suites.
 export function coverageSchema(level?: z.infer<typeof suite>) {
-  if (!level) return matrix;
-  return matrix.extend({ rows: z.array(matrix.shape.rows.element.extend({ suite: z.enum([level]) })) });
+  return level ? matrix.extend({ rows: z.array(matrix.shape.rows.element.extend({ suite: z.enum([level]) })) }) : matrix;
 }
 
-// A model makes one decision per row. Persisted reports retain the existing matrix contract.
+// The coverage adapter remains available for verification against merged code.
 export function qaOutputSchema(level?: z.infer<typeof suite>) {
-  return coverageSchema(level).pick({ rows: true });
+  return z.strictObject({ rows: z.array(level ? coverageRow.extend({ suite: z.enum([level]) }) : coverageRow) });
 }
+
+export function plannerOutputSchema(level?: z.infer<typeof suite>) {
+  return z.strictObject({ rows: z.array(coverageRow.extend({
+    suite: level ? z.enum([level]) : suite,
+    status: z.enum(["planned", "needs-clarification"]),
+    cases: z.array(scenarioCase),
+  })) });
+}
+
 export const proposal = z.strictObject({
   files: z.array(z.strictObject({ path: text, source: text })),
+});
+export const authorDraft = proposal.extend({ blockers: z.array(text) });
+export const blockedProposal = authorDraft.extend({
+  blockers: authorDraft.shape.blockers.min(1), files: proposal.shape.files.length(0),
 });
 export type Proposal = z.infer<typeof proposal>;
 export type Snapshot = Record<string, string>;
@@ -79,10 +87,11 @@ export const request = z.discriminatedUnion("role", [
   z.object({
     role: z.literal("qa"),
     level: suite.optional(),
+    purpose: z.literal("coverage").optional(),
     mutationEvidence: text.optional(),
     story: storySchema,
     revision: sha,
-    files: z.record(z.string().regex(sourcePath), z.string()),
+    files: z.record(z.string().regex(sourcePath), z.string()).optional(),
   }),
   z.object({
     role: z.literal("automation"),

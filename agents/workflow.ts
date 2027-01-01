@@ -5,7 +5,8 @@ import {
   key,
   matrix,
   proposal,
-  refinement,
+  storyReview,
+  blockedProposal,
   sha,
   sourcePath,
   storySchema,
@@ -34,7 +35,7 @@ export type Report = {
 export interface Ports {
   story: (issue: string) => Promise<Story>;
   agent: (input: Request) => Promise<unknown>;
-  refine: (issue: string, description: string) => Promise<void>;
+  ready?: (issue: string, ready: boolean) => Promise<void>;
   comment: (issue: string, role: Role, message: string) => Promise<void>;
   snapshot: (revision: string) => Promise<Snapshot>;
   // A branch contains only the approved new test files, based on the requested commit.
@@ -139,18 +140,15 @@ export async function handle(authorized: string, event: Event, ports: Ports) {
   const story = storySchema.parse(await ports.story(issue));
   assertScope(story, issue);
   if (event.type === "created" && story.status === "To Do") {
-    const result = refinement.parse(await ports.agent({ role: "product", story }));
+    const result = storyReview.parse(await ports.agent({ role: "product", story }));
     const current = storySchema.parse(await ports.story(issue));
     assertScope(current, issue);
     if (JSON.stringify(current) !== JSON.stringify(story)) return "blocked";
-    if (result.description !== story.description) await ports.refine(issue, result.description);
-    await ports.comment(
-      issue,
-      "product",
-      result.questions.length
-        ? "Open questions\n" + result.questions.join("\n")
-        : "Refinement complete. No open questions.",
-    );
+    const ready = result.verdict === "ready" && !result.blockers.length && !!story.criteria.length;
+    await ports.ready?.(issue, ready);
+    await ports.comment(issue, "product",
+      [ready ? "Story review: Ready" : "Story review: Needs work", result.rationale,
+        ...result.blockers, ...result.suggestions].join("\n"));
     return "refined";
   }
   if (
@@ -178,23 +176,29 @@ export async function handle(authorized: string, event: Event, ports: Ports) {
   }
   if (!Object.keys(files).some((path) => /^(app|lib)\//.test(path)))
     return block("QA blocked. Source unavailable.");
-  const analysis = matrix.parse(await ports.agent({ role: "qa", story, revision, files }));
+  const analysis = matrix.parse(await ports.agent(event.type === "verify"
+    ? { role: "qa", story, revision, files, purpose: "coverage" }
+    : { role: "qa", story, revision }));
   if (analysis.blockers.length) return block("QA blocked. " + analysis.blockers.join("\n"));
   checkMatrix(story, analysis, files);
   const summary = analysis.rows.map(
     (r) =>
       "AC" + r.criterion + " · " + r.suite + " · " + r.status + " · " + r.scenario + " — " + r.rationale,
   );
-  await ports.comment(issue, "qa", ["Coverage at " + revision, ...summary].join("\n"));
+  await ports.comment(issue, "qa", [analysis.mode === "plan" ? "QA test plan" : "Coverage at " + revision, ...summary].join("\n"));
   if (analysis.rows.some((r) => r.status === "blocked")) return "blocked";
   const gaps = analysis.rows.filter((r) => r.status === "missing");
   let head = revision;
   if (event.type === "verify" && gaps.length)
     return block("QA blocked. Coverage gaps remain after merge.");
   if (gaps.length) {
-    const changes = proposal.parse(
-      await ports.agent({ role: "automation", story, revision, files, gaps }),
-    );
+    const authored = await ports.agent({ role: "automation", story, revision, files, gaps });
+    const blocked = blockedProposal.safeParse(authored);
+    if (blocked.success) {
+      await ports.comment(issue, "automation", ["Test authoring blocked", ...blocked.data.blockers].join("\n"));
+      return "blocked";
+    }
+    const changes = proposal.parse(authored);
     checkPatch(issue, gaps, changes, files);
     head = sha.parse(await ports.branch(issue, revision, changes));
     if (head === revision) throw Error("Empty branch");

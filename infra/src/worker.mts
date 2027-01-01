@@ -1,5 +1,5 @@
 import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { assertScope, matrix, proposal, request, type Request } from "../../agents/contracts";
+import { assertScope, blockedProposal, matrix, proposal, request, type Request } from "../../agents/contracts";
 import { execute } from "../../agents/roles";
 import { checkMatrix, checkPatch } from "../../agents/workflow";
 import { digest, hash, objectKey, objectTags, work, roles } from "./protocol";
@@ -32,7 +32,7 @@ async function main() {
   if (job.id !== id || role !== job.role) throw Error("Unexpected input");
   assertScope(job.story, job.issue);
   let input: Request;
-  if (role === "product") input = request.parse(job);
+  if (role !== "automation") input = request.parse(job);
   else {
     if (!job.story.criteria.length || !job.revision) throw Error("Missing QA handoff");
     stage = "snapshot_read";
@@ -49,8 +49,8 @@ async function main() {
     usage = value;
   });
   stage = "output_validation";
-  if (input.role === "qa") checkMatrix(input.story, matrix.parse(result), input.files);
-  if (input.role === "automation") checkPatch(job.issue, input.gaps, proposal.parse(result), input.files);
+  if (input.role === "qa") checkMatrix(input.story, matrix.parse(result), {});
+  if (input.role === "automation" && !blockedProposal.safeParse(result).success) checkPatch(job.issue, input.gaps, proposal.parse(result), input.files);
   const body = JSON.stringify({
     id,
     taskArn,

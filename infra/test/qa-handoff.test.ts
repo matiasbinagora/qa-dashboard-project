@@ -41,9 +41,9 @@ const input = {
   files: { "lib/tasks.ts": "export const match = (title: string) => title.includes('1.2');" },
 };
 // The Codex SDK is ESM-only. Load the same agent entry point as the Fargate worker.
-async function runQA(answer: unknown, files: Record<string, string> = input.files) {
+async function runQA(answer: unknown, files: Record<string, string> = input.files, purpose?: "coverage") {
   const { execute } = await import("../../agents/roles");
-  const result = matrix.parse(await execute({ ...input, files }, fixtureModel(answer)));
+  const result = matrix.parse(await execute({ ...input, files, purpose }, fixtureModel(answer)));
   checkMatrix(story, result, files);
   return result;
 }
@@ -51,14 +51,17 @@ function outcome(result: unknown) {
   return assess(job, JSON.stringify({ ...job, result, usage: { inputTokens: 1, outputTokens: 1 } }));
 }
 
-test("[SCRUM-15] missing coverage reaches Automation without a second blocker decision", async () => {
-  const result = await runQA({ rows: [gap] });
-  assert.deepEqual(result, { rows: [gap], blockers: [] });
+const cases = [{ given: "Two similarly named releases", when: "Searching for 1.2", then: "Only Release 1.2 appears" }];
+const planned = { ...gap, status: "planned", cases };
+
+test("[SCRUM-15] the plan carries expected outcomes into Test Author", async () => {
+  const result = await runQA({ rows: [planned] });
+  assert.deepEqual(result, { mode: "plan", rows: [{ ...gap, cases }], blockers: [] });
   const decision = outcome(result);
   assert.equal(decision.state, "completed");
   assert.ok(decision.next);
   assert.equal(decision.next.role, "automation");
-  assert.deepEqual(decision.next.gaps, [gap]);
+  assert.deepEqual(decision.next.gaps, [{ ...gap, cases }]);
 });
 
 test("[SCRUM-15] conflicting legacy output cannot bypass the blocker gate", async () => {
@@ -67,13 +70,12 @@ test("[SCRUM-15] conflicting legacy output cannot bypass the blocker gate", asyn
   await assert.rejects(runQA(conflict));
 });
 
-test("[SCRUM-15] ambiguous or unimplemented behavior stops even a mixed handoff", async () => {
-  for (const rationale of ["The required filter is ambiguous.", "Search is not implemented."]) {
-    const blocked = { ...gap, suite: "e2e", status: "blocked", rationale };
-    const result = await runQA({ rows: [gap, blocked] });
-    assert.deepEqual(result, { rows: [gap, blocked], blockers: [rationale] });
-    assert.deepEqual(outcome(result), { state: "blocked" });
-  }
+test("[SCRUM-15] undefined expected behavior is reported without authoring the mixed plan", async () => {
+  const rationale = "Which filter should apply?";
+  const blocked = { ...gap, suite: "e2e", status: "needs-clarification", rationale, cases: [] };
+  const result = await runQA({ rows: [planned, blocked] });
+  assert.deepEqual(result, { mode: "plan", rows: [{ ...gap, cases }, { ...blocked, status: "blocked" }], blockers: [rationale] });
+  assert.deepEqual(outcome(result), { state: "blocked" });
 });
 
 test("[SCRUM-15] complete coverage finishes without an Automation job", async () => {
@@ -83,6 +85,6 @@ test("[SCRUM-15] complete coverage finishes without an Automation job", async ()
     "tests/unit/search.test.ts": `test("${covered.scenario}", () => {
       expect(["Release 1.2", "Release 1x2", "Release 112"].filter(match)).toEqual(["Release 1.2"]);
     });`,
-  });
+  }, "coverage");
   assert.deepEqual(outcome(result), { state: "completed" });
 });

@@ -1,10 +1,59 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { example } from "../../agents/fixtures";
-import { reviewJira } from "../../agents/jira";
+import { readStoryContext, reviewJira } from "../../agents/jira";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+test("[SCRUM-17] the Story Reviewer reads bounded Jira context and writes only readiness and feedback", async () => {
+  const story = { ...example, key: "SCRUM-17", status: "To Do", comments: [] };
+  const labels = ["agent-pilot", "product-owned"];
+  const adf = (text: string) => ({ type: "doc", content: [{ type: "text", text }] });
+  const comments: unknown[] = [{ id: "99", body: adf("Use the exact title"), author: { accountId: "human" } }];
+  const updates: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith("tenant_info")) return Response.json({ cloudId: "55630bf8-9fbf-4bab-bf46-7df60196d267" });
+    if (path.endsWith("/myself")) return Response.json({ accountId: "reviewer" });
+    if (path.endsWith("/attachment/content/1")) return new Response("flowchart TD\nA --> B");
+    if (path.endsWith("/SCRUM-18")) return Response.json({ fields: { summary: "Related Story", description: adf("Dependency") } });
+    if (path.endsWith("/SCRUM-17/comment")) {
+      if (init.method === "POST") {
+        comments.push({ ...JSON.parse(String(init.body)), author: { accountId: "reviewer" } });
+        return Response.json({});
+      }
+      return Response.json({ total: comments.length, comments });
+    }
+    expect(path).toBe("/rest/api/3/issue/SCRUM-17");
+    if (init.method === "PUT") {
+      updates.push(JSON.parse(String(init.body)));
+      labels.push("ai-ready");
+      return Response.json({});
+    }
+    return Response.json({ fields: {
+      summary: story.summary, labels, status: { name: story.status },
+      description: adf(story.description), project: { key: "SCRUM" }, issuetype: { name: "Story" },
+      issuelinks: [{ outwardIssue: { key: "SCRUM-18" } }, { outwardIssue: { key: "OTHER-1" } }],
+      attachment: [{ id: "1", filename: "flow.mmd", size: 20 }, { id: "2", filename: "flow.png", size: 20 }],
+    } });
+  });
+  const bot = { role: "product" as const, email: "bot@example.invalid", token: "fixture", accountId: "reviewer" };
+  const context = await readStoryContext(story, bot);
+  expect(context.comments).toEqual(["Comment 99: Use the exact title"]);
+  expect(context.references).toEqual([
+    { reference: "flow.mmd", evidence: "flowchart TD\nA --> B" },
+    { reference: "flow.png", evidence: "Content unavailable for this review." },
+    { reference: "SCRUM-18", evidence: "Related Story — Dependency" },
+    { reference: "OTHER-1", evidence: "Content unavailable for this review." },
+  ]);
+  const jira = await reviewJira(story, "product", bot);
+  await jira.publishStoryReview(true, { title: "Story review: Ready" }, "review marker");
+  await jira.publishStoryReview(true, { title: "Story review: Ready" }, "review marker");
+  expect(updates).toEqual([{ update: { labels: [{ add: "ai-ready" }] } }]);
+  expect(comments).toHaveLength(2);
+  expect(labels).toEqual(["agent-pilot", "product-owned", "ai-ready"]);
 });
 
 test.each([

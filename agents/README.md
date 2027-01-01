@@ -4,9 +4,9 @@ The three roles use the OpenAI Agents SDK for TypeScript. Each invocation has it
 
 | Role | Input | Result |
 |---|---|---|
-| Product Analyst | New Story in To Do and its comments | Revised description with numbered acceptance criteria and a list of open questions |
-| QA Analyst | Story in QA AUTOMATION, explicit criteria, commit SHA and selected source and tests | A coverage matrix by criterion and test level, with exact test titles, gaps and blockers |
-| QA Automation Engineer | The same revision and the missing scenarios identified by QA | New Vitest or Playwright files with a prescribed path and Jira key in each title |
+| Story Reviewer | Story in To Do with its original criteria and Jira context | Readiness verdict, blocking questions and optional suggestions. The adapter posts the review and manages `ai-ready`. |
+| QA Planner | Story in QA AUTOMATION, numbered criteria and human clarifications | Black-box scenarios with expected outcomes and requirement gaps |
+| Test Author | Approved scenarios and test-framework examples at the pinned revision | New Vitest or Playwright files or an authoring blocker |
 
 Development stays with a person. Moving a Story to In Progress does not dispatch QA. The dispatcher must supply a trusted Story key and resolve the development revision independently of model output. Only SCRUM Stories labeled `agent-pilot` and without `foundation` are eligible.
 
@@ -40,7 +40,7 @@ This invokes the [experimental Codex tool](https://openai.github.io/openai-agent
 
 ## Runtime boundary
 
-[workflow.ts](workflow.ts) defines the trusted adapter interface. [runtime.ts](runtime.ts) can run one job per read-only model container. Supply `OPENAI_MODEL` and `OPENAI_API_KEY` through the host environment for live inference. Optional `USE_CODEX=1` makes the read-only review tool available exclusively to Automation. A live run sends Story text and, for QA and Automation, selected code to the provider. SDK tracing is disabled. Keep secrets out of Story text and source files.
+[workflow.ts](workflow.ts) defines the trusted adapter interface. [runtime.ts](runtime.ts) can run one job per read-only model container. Supply `OPENAI_MODEL` and `OPENAI_API_KEY` through the host environment for live inference. Optional `USE_CODEX=1` makes the read-only review tool available exclusively to Automation. The shared production prompts send the Planner only Jira context and give Test Author examples from the test directories. The optional post-merge coverage path has explicit access to the product snapshot. SDK tracing is disabled. Keep secrets out of Story text and source files.
 
 The model worker has no Jira or GitHub credentials. The [phase 5 pilot](PILOT.md) uses the corresponding refinement, QA or test author bot for each write. Only the orchestrator can request Done. The default receiver classifies events. The Compose pilot enables durable queueing and deduplication.
 

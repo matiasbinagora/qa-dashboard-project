@@ -172,7 +172,7 @@ test("isolated CDK synthesis, bounded resources and least privilege", (t) => {
     assert.ok(policy.includes("/inputs/" + role + "/*"));
     assert.ok(policy.includes("/reports/" + role + "/*"));
     assert.match(policy, /s3:PutObjectTagging/);
-    assert.equal(policy.includes("/snapshots/*"), role !== "product");
+    assert.equal(policy.includes("/snapshots/*"), role === "automation");
     assert.doesNotMatch(policy, /secretsmanager|dynamodb|ecs:RunTask|s3:Delete/);
   }
   const dispatcher = JSON.stringify(policies.find(([id]) => id.startsWith("dispatch"))?.[1]);

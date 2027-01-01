@@ -1,5 +1,5 @@
 import { Usage, type Model } from "@openai/agents";
-import type { Story } from "./contracts";
+import type { Request, Story } from "./contracts";
 
 // The real SDK calls this deterministic model in offline tests. It cannot call external services.
 export function fixtureModel(value: unknown): Model {
@@ -37,17 +37,7 @@ export const example: Story = {
   ],
 };
 export const answers = {
-  product: {
-    description: "As a team member I want to find tasks by title.",
-    criteria: [
-      {
-        given: "two tasks with the same mixed-case title",
-        when: "I search with surrounding spaces",
-        then: "both match in order.",
-      },
-    ],
-    questions: [],
-  },
+  product: { verdict: "ready", rationale: "The acceptance criterion is observable.", blockers: [], suggestions: [] },
   qa: {
     rows: [
       {
@@ -76,3 +66,19 @@ export const answers = {
     ],
   },
 };
+
+export function fixtureAnswer(job: Request, value = answers) {
+  if (job.role === "automation") return { ...value.automation, blockers: [] };
+  if (job.role === "qa" && job.purpose !== "coverage") {
+    return { rows: value.qa.rows.map(row => ({
+      ...row,
+      status: row.status === "blocked" ? "needs-clarification" : "planned",
+      cases: row.status === "blocked" ? [] : [{
+        given: "Two tasks with the same mixed-case title",
+        when: "I search with surrounding spaces",
+        then: "Both matches are visible in order",
+      }],
+    })) };
+  }
+  return value[job.role];
+}

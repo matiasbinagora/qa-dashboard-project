@@ -28,7 +28,7 @@ echo "$diagnostic" | node --input-type=module -e '
   const line = output.split("\n").find(entry => entry.startsWith("{\"event\":\"daymark.worker.failed\""));
   assert.ok(line, "Missing worker diagnostic");
   assert.deepEqual(JSON.parse(line), {
-    event: "daymark.worker.failed", stage: "output_validation", reason: "unknown_test_reference",
+    event: "daymark.worker.failed", stage: "output_validation", reason: "invalid_coverage_mapping",
     role: "qa", jobId: "a".repeat(64),
   });
   assert.ok(!output.includes("private fixture text"));
