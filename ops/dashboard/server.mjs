@@ -100,7 +100,7 @@ const server = createServer(async (req, res) => {
     if (change.state === "working") return httpError(409, "A change set is already being processed.");
     change = { state: "working", message: "Checking the stack and building the change set…" };
     void increaseLaunchLimit(body.limit, body.expected, message => { change = { state: "working", message }; })
-      .then(() => { change = { state: "done", message: `Launch limit updated to ${body.limit}.` }; })
+      .then(() => { change = { state: "done", limit: body.limit, message: `Launch limit updated to ${body.limit}.` }; })
       .catch(error => { change = { state: "failed", message: error instanceof OperatorError ? error.message : "The update failed. Inspect the stack before retrying." }; })
       .finally(() => cache.clear());
     return json(res, 202, change);

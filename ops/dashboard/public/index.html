@@ -53,6 +53,10 @@
         <button id="demo-session" class="button secondary" type="button" disabled>Start demo session</button>
       </div>
     </div>
+    <div class="launch-capacity">
+      <button id="add-launches" class="button secondary" type="button" disabled>Launch capacity unavailable</button>
+      <p id="limit-status" role="status"></p>
+    </div>
     <p id="demo-scope" class="demo-scope" hidden></p>
     <div id="alerts" role="status" class="notice" hidden></div>
     <section class="metrics" aria-label="Pilot metrics">
@@ -100,16 +104,15 @@
             <input id="limit" name="limit" type="number" step="1" required>
             <button class="button secondary" type="submit">Review increase</button>
           </form>
-          <p id="limit-status" role="status"></p>
-          <dialog id="confirm">
-            <form method="dialog"><h3>Increase launch limit</h3><p id="confirm-copy"></p>
-              <div class="dialog-actions"><button class="button secondary" value="cancel" autofocus>Cancel</button><button class="button primary" value="apply">Apply increase</button></div>
-            </form>
-          </dialog>
         </div>
         <div><h3>Lambda errors</h3><ul id="lambda-errors"></ul></div>
       </div>
     </details>
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+      <form method="dialog"><h3 id="confirm-title">Increase launch limit</h3><p id="confirm-copy"></p>
+        <div class="dialog-actions"><button class="button secondary" value="cancel" autofocus>Cancel</button><button class="button primary" value="apply">Apply increase</button></div>
+      </form>
+    </dialog>
     <footer>Daymark QA pilot <span>Jira · GitHub · AWS</span></footer>
   </main>
 </body>

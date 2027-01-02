@@ -28,7 +28,9 @@ The temporary database keeps its rehearsal state while the container runs and lo
 
 ## Increase launch capacity as an operator
 
-An authorized operator can start `npm run ops:dashboard -- --operator` and open **Operator details**. Confirm the new cumulative limit. The dashboard checks the deployed template ceiling, idle journal and work queue, and dead-letter replay status. It prepares a change set using the existing stack template, verifies that only the expected Lambda environment settings and dynamic EventBridge references are affected, and then applies it. CloudFormation reports completion before the dashboard confirms the new setting.
+The overview shows the remaining launches in green above five, yellow at five, and red below five. An authorized operator can start `npm run ops:dashboard -- --operator`, click **Add 5** on the launch counter, and confirm the increase. **Operator details** also accepts a custom cumulative limit.
+
+The dashboard checks the deployed template ceiling, idle journal and work queue, and dead-letter replay status. It prepares a change set using the existing stack template, verifies that only the expected Lambda environment settings and dynamic EventBridge references are affected, and then applies it. The counter refreshes after CloudFormation confirms the update.
 
 Use operator mode with a dedicated AWS profile that can review and execute this update on DaymarkPilot. This path additionally needs to read the deployed template, check the journal for pending jobs, and inspect message move tasks. The presenter can use the default read-only mode during screen sharing. The Story and snapshot can be prepared separately with the existing [AWS operator guide](../../infra/README.md).
 
