@@ -11,7 +11,9 @@ let config, snapshot, waitingTab, confirmLimit;
 let pending = false;
 let refreshQueued = false;
 let lastAppState;
-let lastChangeState;
+let launchChange;
+let submittingLimit = false;
+let capacityFresh = false;
 const demoKey = "daymark.dashboard.demoSince";
 const savedDemo = Number(sessionStorage.getItem(demoKey));
 let demoSince = Number.isSafeInteger(savedDemo) && savedDemo > 0 && savedDemo <= Date.now() ? savedDemo : null;
@@ -130,6 +132,25 @@ function renderEvents(activity) {
   }));
 }
 
+function renderLaunchCapacity() {
+  const capacity = snapshot?.capacity;
+  const button = $("add-launches");
+  const busy = submittingLimit || launchChange?.state === "working";
+  const awaitingCapacity = launchChange?.state === "done" && capacity?.limit < launchChange.limit;
+  const ready = config.operator && capacityFresh && capacity && !busy && !awaitingCapacity;
+  button.disabled = !ready;
+  $("limit-form").querySelector("button").disabled = !ready;
+  if (!capacity) {
+    delete button.dataset.balance;
+    button.textContent = "Launch capacity unavailable";
+    return;
+  }
+  const remaining = capacity.available;
+  button.dataset.balance = remaining > 5 ? "high" : remaining === 5 ? "five" : "low";
+  button.textContent = `${display(remaining)} ${remaining === 1 ? "launch" : "launches"} remaining${config.operator ? " · Add 5" : ""}`;
+  button.title = config.operator ? "" : "Start the dashboard in operator mode to add launches.";
+}
+
 function render(data) {
   snapshot = data;
   links(data);
@@ -159,6 +180,7 @@ function render(data) {
   $("capacity").textContent = capacity ? `${capacity.available} available · ${capacity.used} used of ${capacity.limit}` : "Capacity is unavailable.";
   $("limit-form").hidden = !config.operator || !capacity;
   if (capacity) $("limit").min = String(capacity.limit + 1);
+  renderLaunchCapacity();
   renderActivity(data?.activity);
 }
 
@@ -193,6 +215,7 @@ async function refresh() {
   try {
     const data = await api(`/api/pilot?${request}`);
     if (!isCurrent()) return;
+    capacityFresh = Boolean(data.capacity);
     render(data);
     const partial = data.errors.length > 0;
     status(data.source === "sample" ? "Sample data" : partial ? "Partial AWS data" : "Live AWS", data.source === "sample" ? "sample" : partial ? "stale" : "live");
@@ -200,7 +223,9 @@ async function refresh() {
     notice(data.errors);
   } catch (error) {
     if (!isCurrent()) return;
+    capacityFresh = false;
     if (!snapshot || snapshot.hours !== Number(hours) || snapshot.demoSince !== since) render(null);
+    else renderLaunchCapacity();
     status(snapshot ? "Stale data" : "AWS unavailable", "stale");
     $("freshness").textContent = snapshot ? `Last successful refresh: ${time.format(new Date(snapshot.observedAt))}` : "Live data is unavailable.";
     notice([error.message]);
@@ -213,6 +238,7 @@ async function refresh() {
 
 async function pollRuntime() {
   try {
+    const previousChange = launchChange;
     const { daymark, change } = await api("/api/runtime");
     const wasStarting = lastAppState === "starting";
     if (daymark.state !== lastAppState) {
@@ -230,10 +256,13 @@ async function pollRuntime() {
       waitingTab.close();
       waitingTab = undefined;
     }
-    $("limit-status").textContent = change.message ?? "";
-    $("limit-form").querySelector("button").disabled = change.state === "working";
-    if (change.state === "done" && lastChangeState !== "done") void refresh();
-    lastChangeState = change.state;
+    if (!submittingLimit && previousChange === launchChange
+      && (change.state !== launchChange?.state || change.message !== launchChange?.message)) {
+      launchChange = change;
+      $("limit-status").textContent = change.message ?? "";
+      renderLaunchCapacity();
+      if (change.state === "done" || change.state === "failed") void refresh();
+    }
     if (document.visibilityState === "visible" || change.state === "working" || daymark.state === "starting")
       return window.setTimeout(pollRuntime, daymark.state === "starting" || change.state === "working" ? 1000 : 3500);
   } catch {
@@ -264,28 +293,36 @@ $("launch").addEventListener("click", async () => {
   }
 });
 
-$("limit-form").addEventListener("submit", event => {
-  event.preventDefault();
+function reviewLimit(limit) {
   const expected = snapshot?.capacity?.limit;
-  const limit = $("limit").valueAsNumber;
-  if (!Number.isSafeInteger(expected) || !Number.isSafeInteger(limit) || limit <= expected) return;
+  if ($("add-launches").disabled || !Number.isSafeInteger(expected) || !Number.isSafeInteger(limit) || limit <= expected) return;
   confirmLimit = { expected, limit };
-  $("confirm-copy").textContent = `Raise DaymarkPilot’s cumulative limit from ${expected} to ${limit}? This runs a CloudFormation stack update.`;
+  $("confirm-copy").textContent = `Add ${display(limit - expected)} launches to DaymarkPilot? CloudFormation will raise the cumulative limit from ${display(expected)} to ${display(limit)}.`;
   $("confirm").returnValue = "";
   $("confirm").showModal();
+}
+$("add-launches").addEventListener("click", () => reviewLimit(snapshot?.capacity?.limit + 5));
+$("limit-form").addEventListener("submit", event => {
+  event.preventDefault();
+  reviewLimit($("limit").valueAsNumber);
 });
 $("confirm").addEventListener("close", async event => {
-  if (event.target.returnValue !== "apply" || !confirmLimit) return;
+  const request = confirmLimit;
+  confirmLimit = undefined;
+  if (event.target.returnValue !== "apply" || !request || $("add-launches").disabled) return;
+  submittingLimit = true;
+  renderLaunchCapacity();
   try {
-    const result = await api("/api/launch-limit", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(confirmLimit),
+    launchChange = await api("/api/launch-limit", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
     });
-    $("limit-status").textContent = result.message;
-    $("limit-form").querySelector("button").disabled = true;
+    $("limit-status").textContent = launchChange.message;
   } catch (error) {
     $("limit-status").textContent = error.message;
+    void refresh();
   } finally {
-    confirmLimit = undefined;
+    submittingLimit = false;
+    renderLaunchCapacity();
   }
 });
 

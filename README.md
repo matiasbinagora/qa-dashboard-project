@@ -79,7 +79,7 @@ npm run ops:dashboard
 
 Open [the dashboard](http://127.0.0.1:4174). It shows the pilot issue, pinned revision, recent agent outcomes, and queue status. The **Operator details** panel contains launch capacity and Lambda errors. A live connection failure leaves a visible status and preserves the last successful reading for the selected time range when available.
 
-**Change the launch limit.** An authorized operator can restart the dashboard with `npm run ops:dashboard -- --operator` and open **Operator details**. Enter a new cumulative limit and confirm it. The dashboard checks the deployed template ceiling, requires an idle pilot, and validates the CloudFormation change set before applying it. See the [operator permissions and procedure](ops/dashboard/README.md#increase-launch-capacity-as-an-operator).
+**Change the launch limit.** An authorized operator can start the dashboard with `npm run ops:dashboard -- --operator` and click **Add 5** on the launch counter. For a custom cumulative limit, open **Operator details**. The dashboard checks the deployed template ceiling, requires an idle pilot, and validates the CloudFormation change set before applying it. See the [operator permissions and procedure](ops/dashboard/README.md#increase-launch-capacity-as-an-operator).
 
 ### Jira pilot
 

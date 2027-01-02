@@ -190,6 +190,35 @@ h1 {
 .secondary:hover {
   background: #faf8f3;
 }
+.launch-capacity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0 0 16px;
+}
+.launch-capacity [role=status] {
+  color: var(--soft);
+  font-size: 14px;
+}
+#add-launches[data-balance] {
+  background: var(--balance);
+  border-color: var(--balance);
+  color: #fff;
+}
+#add-launches[data-balance="high"] {
+  --balance: #117754;
+}
+#add-launches[data-balance="five"] {
+  --balance: #f2c744;
+  color: #292410;
+}
+#add-launches[data-balance="low"] {
+  --balance: #ae302d;
+}
+#add-launches[data-balance]:hover:not(:disabled) {
+  filter: brightness(.92);
+}
 .context {
   display: flex;
   align-items: center;
